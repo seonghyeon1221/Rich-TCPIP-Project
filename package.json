@@ -1,0 +1,35 @@
+{
+  "name": "rich-server",
+  "version": "0.7.0",
+  "description": "리치(Rich) 서버 - 7단계: 등급/프리미엄/신고/차단/히든 카테고리 보강",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "db:init": "node scripts/db-init.js",
+    "db:reset": "node scripts/db-init.js --reset",
+    "test:step2": "node scripts/test-step2.js",
+    "test:step3": "node scripts/test-step3.js",
+    "test:step4": "node scripts/test-step4.js",
+    "test:step5": "node scripts/test-step5.js",
+    "test:step6": "node scripts/test-step6.js",
+    "exchanges": "node scripts/process-exchanges.js",
+    "test:step7": "node scripts/test-step7.js",
+    "test:step8": "node scripts/test-step8.js",
+    "test:step9": "node scripts/test-step9.js",
+    "groups:reset": "node scripts/reset-groups.js",
+    "moderate": "node scripts/moderate.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.10.0",
+    "ws": "^8.23.0"
+  }
+}

@@ -1,0 +1,38 @@
+# 의존성 / 로그
+node_modules/
+*.log
+
+# 비밀 값 (절대 올리지 않기). 예시는 .env.example 만 올림
+.env
+.env.*
+!.env.example
+
+# 인증서/키/서비스 계정 (푸시 알림·스토어 배포 등에서 생기는 파일 — 절대 올리지 않기)
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+local.properties
+google-services.json
+GoogleService-Info.plist
+firebase-adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+secrets/
+credentials*
+
+# 생성물: flutter create 로 만들어지고 setup_app.sh 가 app_src 를 복사해 채우는 폴더
+app/
+
+# 편집기/OS
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Claude 작업 산출물
+Claude outputs/

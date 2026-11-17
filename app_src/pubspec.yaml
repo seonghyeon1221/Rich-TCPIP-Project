@@ -1,0 +1,25 @@
+name: rich_app
+description: 리치(Rich) - 같은 Wi-Fi 이웃끼리 서로 돕는 앱
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  geolocator: any
+  qr_flutter: ^4.1.0
+  mobile_scanner: any
+  web_socket_channel: ^3.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
