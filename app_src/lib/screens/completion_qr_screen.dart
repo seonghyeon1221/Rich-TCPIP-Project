@@ -107,7 +107,7 @@ class _CompletionQrScreenState extends State<CompletionQrScreen> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            const Text(
+            Text(
               '도움을 받았다면 도우미에게 이 QR 을 보여주세요.\n도우미가 스캔하면 완료 처리되고 도우미에게 포인트가 지급돼요.',
               textAlign: TextAlign.center,
               style: TextStyle(height: 1.5, color: AppColors.inkSoft),
@@ -138,7 +138,7 @@ class _CompletionQrScreenState extends State<CompletionQrScreen> {
               Text(
                 expired ? '만료되었어요. 새로 만들어 주세요.' : '$remaining초 안에 스캔해 주세요',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: expired ? AppColors.danger : AppColors.coral),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: expired ? AppColors.danger : AppColors.accent),
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
@@ -162,7 +162,7 @@ class _CompletionQrScreenState extends State<CompletionQrScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               '새 QR 을 만들면 이전 QR 은 바로 못 쓰게 돼요.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: AppColors.inkSoft),

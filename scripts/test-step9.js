@@ -7,6 +7,8 @@ const crypto = require('crypto');
 const { pool, closePool } = require('../src/db');
 const config = require('../src/config');
 const naming = require('../src/services/groupNaming');
+const PW = 'Test1234pw';
+const CONSENTS = (() => { const V = require('../src/legal/documents').VERSION; return { terms: V, privacy: V, location: V, age14: true, marketing: false }; })(); // 약관 동의(현재 버전) // 테스트 계정 공통 비밀번호
 const BASE = 'http://127.0.0.1:3000';
 let pass = 0, fail = 0;
 const ck = (n, c, d) => { if (c) { pass++; console.log('  ✅ ' + n); } else { fail++; console.log('  ❌ ' + n + (d ? '  → ' + JSON.stringify(d) : '')); } };
@@ -82,7 +84,7 @@ const fakeGeo = (address, status = 200) => async () => ({ ok: status === 200, st
     const mk = async () => {
       const u = { name: 'Tester', birth: '20050315', gender: 'F', phone: '010' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0') };
       const v = await api('POST', '/auth/verify-identity', { json: u });
-      const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: 'gn' + rnd(3), deviceUuid: 'dev-' + rnd(12) } });
+      const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: 'gn' + rnd(3), password: PW, consents: CONSENTS, deviceUuid: 'dev-' + rnd(12) } });
       ids.push(r.data.user.id);
       return r.data.accessToken;
     };

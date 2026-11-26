@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../screens/request_detail_screen.dart';
 import '../services/api.dart';
 import '../services/realtime.dart';
+import '../theme.dart';
 import 'request_widgets.dart';
 import 'ui.dart';
 
@@ -17,11 +18,17 @@ class RequestFeed extends StatefulWidget {
     required this.query,
     this.version = 0,
     this.emptyText = '표시할 요청이 없습니다.',
+    this.onSelect,
+    this.selectedId,
   });
 
   final Map<String, String> query;
   final int version;
   final String emptyText;
+
+  /// 넓은 화면에서 목록 옆에 상세를 띄울 때: 주면 화면을 새로 열지 않고 이 함수로 번호만 알려 준다
+  final void Function(int id)? onSelect;
+  final int? selectedId;
 
   @override
   State<RequestFeed> createState() => _RequestFeedState();
@@ -112,6 +119,11 @@ class _RequestFeedState extends State<RequestFeed> {
   }
 
   Future<void> open(int id) async {
+    final select = widget.onSelect;
+    if (select != null) {
+      select(id);
+      return;
+    }
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RequestDetailScreen(requestId: id)));
     if (mounted) load();
   }
@@ -147,12 +159,12 @@ class _RequestFeedState extends State<RequestFeed> {
             ])
           : ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 88),
+              padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, 104),
               itemCount: items.length + (page < totalPages ? 1 : 0),
               itemBuilder: (context, i) {
                 if (i == items.length) {
                   return Padding(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.symmetric(vertical: Gap.sm),
                     child: OutlinedButton(
                       onPressed: loadingMore ? null : loadMore,
                       child: Text(loadingMore ? '불러오는 중…' : '더 보기'),
@@ -160,7 +172,8 @@ class _RequestFeedState extends State<RequestFeed> {
                   );
                 }
                 final it = items[i];
-                return RequestTile(item: it, onTap: () => open((it['id'] as num).toInt()));
+                final id = (it['id'] as num).toInt();
+                return RequestTile(item: it, selected: widget.selectedId == id, onTap: () => open(id));
               },
             ),
     );

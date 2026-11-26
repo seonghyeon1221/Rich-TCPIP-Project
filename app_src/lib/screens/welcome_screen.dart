@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import '../widgets/server_dialog.dart';
-import '../widgets/ui.dart';
 import 'signup_screen.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -14,64 +13,67 @@ class WelcomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.card,
       body: SafeArea(
-        child: Stack(
-          children: [
-            Align(
-              alignment: Alignment.topRight,
-              child: IconButton(
-                tooltip: '서버 주소 설정',
-                icon: const Icon(Icons.settings_outlined),
-                onPressed: () => showServerDialog(context),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Gap.xxl, Gap.sm, Gap.xxl, Gap.xxl),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const HeroIcon(icon: Icons.volunteer_activism_rounded, size: 128),
-                  const SizedBox(height: 24),
-                  const Text(
-                    '리치',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 44, fontWeight: FontWeight.w900, color: AppColors.coral, letterSpacing: -1),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: IconButton(
+                      tooltip: '서버 주소 설정',
+                      icon: Icon(Icons.settings_outlined, color: AppColors.inkMute),
+                      onPressed: () => showServerDialog(context),
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '같은 Wi-Fi 이웃끼리\n서로 돕고 포인트를 모으세요',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 16, height: 1.5, color: AppColors.inkSoft),
+                  const Spacer(flex: 2),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(16)),
+                      child: const Icon(Icons.volunteer_activism_rounded, color: Colors.white, size: 28),
+                    ),
+                  ),
+                  const SizedBox(height: Gap.xxl),
+                  Text(
+                    '같은 Wi-Fi 이웃끼리\n서로 돕고 포인트를 모아요',
+                    style: TextStyle(fontSize: 28, height: 1.35, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.8),
+                  ),
+                  const SizedBox(height: Gap.md),
+                  Text(
+                    '택배 대신 받기, 장보기, 잠깐 맡기기까지.\n가까운 이웃에게 부탁하고, 도와주면 포인트를 받아요.',
+                    style: TextStyle(fontSize: AppType.body, height: 1.6, color: AppColors.inkSoft),
                   ),
                   if (state.message != null) ...[
-                    const SizedBox(height: 16),
-                    Text(state.message!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.danger)),
+                    const SizedBox(height: Gap.lg),
+                    Text(state.message!, style: TextStyle(color: AppColors.danger, fontSize: AppType.sub)),
                   ],
-                  const SizedBox(height: 40),
+                  const Spacer(flex: 3),
                   FilledButton(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(builder: (_) => SignUpScreen(state: state)),
                     ),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text('회원가입'),
-                    ),
+                    child: const Text('시작하기'),
                   ),
-                  const SizedBox(height: 12),
-                  OutlinedButton(
+                  const SizedBox(height: Gap.sm),
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: AppColors.inkSoft, minimumSize: const Size.fromHeight(48)),
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(builder: (_) => SignUpScreen(state: state, mode: AuthMode.logIn)),
                     ),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text('로그인'),
-                    ),
+                    child: const Text('이미 계정이 있어요'),
                   ),
                 ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

@@ -13,6 +13,8 @@ const config = require('../src/config');
 const { pool, closePool } = require('../src/db');
 const { resolveNetwork } = require('../src/utils/network');
 
+const PW = 'Test1234pw';
+const CONSENTS = (() => { const V = require('../src/legal/documents').VERSION; return { terms: V, privacy: V, location: V, age14: true, marketing: false }; })(); // 약관 동의(현재 버전) // 테스트 계정 공통 비밀번호
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3000';
 let pass = 0;
 let failed = 0;
@@ -57,7 +59,7 @@ async function signup(gender, label) {
     nickname: label + rnd(3), deviceUuid: 'dev-' + rnd(12),
   };
   const v = await api('POST', '/auth/verify-identity', { json: u });
-  const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: u.nickname, deviceUuid: u.deviceUuid } });
+  const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: u.nickname, password: PW, consents: CONSENTS, deviceUuid: u.deviceUuid } });
   if (r.status !== 201) throw new Error(`가입 실패(${label}): ${dump(r)}`);
   return { id: r.data.user.id, token: r.data.accessToken, nickname: u.nickname };
 }
@@ -103,6 +105,7 @@ async function main() {
     const id = r.data.request.id;
     if (rewardPoints) await pool.query('UPDATE help_requests SET reward_points = ? WHERE id = ?', [rewardPoints, id]);
     await api('POST', `/requests/${id}/accept`, { token: helper.token, json: CITY });
+    await api('POST', `/requests/${id}/confirm`, { token: requester.token, json: {} });
     await api('POST', `/requests/${id}/start`, { token: helper.token, json: {} });
     await pool.query('UPDATE help_requests SET min_complete_at = NOW() - INTERVAL 1 SECOND WHERE id = ?', [id]);
     const q = await api('POST', `/requests/${id}/qr`, { token: requester.token, json: CITY });

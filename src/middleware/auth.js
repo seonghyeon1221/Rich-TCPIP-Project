@@ -6,6 +6,9 @@ const { resolveNetwork } = require('../utils/network');
 
 // 정지/차단 계정은 로그인과 모든 API 에서 거부한다 (정지 기간이 지났으면 자동 해제)
 function assertUserAllowed(row) {
+  if (row.status === 'deleted') {
+    throw new HttpError(401, 'ACCOUNT_DELETED', '탈퇴한 계정입니다.');
+  }
   if (row.status === 'banned') {
     throw new HttpError(403, 'ACCOUNT_BANNED', '이용이 영구 정지된 계정입니다.');
   }

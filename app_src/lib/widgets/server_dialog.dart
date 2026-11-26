@@ -5,7 +5,7 @@ import '../services/api.dart';
 import '../services/location.dart';
 import '../services/store.dart';
 
-/// 서버 주소 설정. 시뮬레이터는 기본값(127.0.0.1), 실제 폰은 서버 PC 의 Wi-Fi IP 로 바꾼다.
+/// 서버 주소 설정. 시뮬레이터/에뮬레이터는 기본값, 실제 폰은 서버 PC 의 Wi-Fi IP 로 바꾼다.
 Future<void> showServerDialog(BuildContext context) {
   return showDialog<void>(context: context, builder: (_) => const _ServerDialog());
 }
@@ -96,7 +96,7 @@ class _ServerDialogState extends State<_ServerDialog> {
           ),
           const SizedBox(height: 8),
           const Text(
-            '시뮬레이터: http://127.0.0.1:3000\n실제 폰: 서버 PC 의 Wi-Fi IP (서버 시작 때 출력됨)',
+            'iOS 시뮬레이터/크롬: http://127.0.0.1:3000\n안드로이드 에뮬레이터: http://10.0.2.2:3000\n실제 폰: 서버 PC 의 Wi-Fi IP (서버 시작 때 출력됨)',
             style: TextStyle(fontSize: 12),
           ),
           if (result != null) ...[

@@ -15,6 +15,8 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 const HID = process.env.HIDDEN_CATEGORY_CODE; // .env 에서 읽음 (코드에 값을 두지 않는다)
 const HIDN = process.env.HIDDEN_CATEGORY_NAME;
 if (!HID || !HIDN || process.env.HIDDEN_CATEGORY_GENDER !== 'F') { console.error('테스트는 .env 의 HIDDEN_CATEGORY_CODE/NAME 과 HIDDEN_CATEGORY_GENDER=F 를 가정합니다.'); process.exit(1); }
+const PW = 'Test1234pw';
+const CONSENTS = (() => { const V = require('../src/legal/documents').VERSION; return { terms: V, privacy: V, location: V, age14: true, marketing: false }; })(); // 약관 동의(현재 버전) // 테스트 계정 공통 비밀번호
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3000';
 let pass = 0;
 let failed = 0;
@@ -59,7 +61,7 @@ async function signup(gender, label) {
     nickname: label + rnd(3), deviceUuid: 'dev-' + rnd(12),
   };
   const v = await api('POST', '/auth/verify-identity', { json: u });
-  const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: u.nickname, deviceUuid: u.deviceUuid } });
+  const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: u.nickname, password: PW, consents: CONSENTS, deviceUuid: u.deviceUuid } });
   if (r.status !== 201) throw new Error(`가입 실패(${label}): ${dump(r)}`);
   return { id: r.data.user.id, token: r.data.accessToken, nickname: u.nickname };
 }
@@ -118,6 +120,7 @@ async function main() {
     const id = await mkReq(requester, title);
     const a = await accept(helper, id);
     if (a.status !== 200) throw new Error(`수락 실패: ${dump(a)}`);
+    await api('POST', `/requests/${id}/confirm`, { token: requester.token, json: {} });
     await start(helper, id);
     await pool.query('UPDATE help_requests SET min_complete_at = NOW() - INTERVAL 1 SECOND WHERE id = ?', [id]);
     const q = await api('POST', `/requests/${id}/qr`, { token: requester.token, json: CITY });

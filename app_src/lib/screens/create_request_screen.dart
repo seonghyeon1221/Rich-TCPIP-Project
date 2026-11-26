@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_state.dart';
 import '../services/api.dart';
 import '../services/location.dart';
 import '../theme.dart';
@@ -22,6 +23,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   int expiresInMinutes = 120;
   bool busy = false;
   String? error;
+  int favoriteCount = 0; // 단골 도우미 수 (있을 때만 "단골에게 먼저 알리기"를 보여 준다)
+  bool callFavorites = false;
 
   static const Map<int, String> expiryOptions = {
     30: '30분',
@@ -35,6 +38,18 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   void initState() {
     super.initState();
     if (widget.categories.isNotEmpty) category = widget.categories.first['code'] as String?;
+    loadFavorites();
+  }
+
+  Future<void> loadFavorites() async {
+    try {
+      final res = await Api.i.call('GET', '/favorites');
+      final raw = res['items'];
+      final n = raw is List ? raw.map((e) => asMap(e)).where((f) => f['active'] == true).length : 0;
+      if (mounted) setState(() => favoriteCount = n);
+    } on ApiException {
+      // 단골 목록을 못 불러와도 요청 등록에는 영향이 없다
+    }
   }
 
   @override
@@ -62,6 +77,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
         'lat': loc.lat,
         'lng': loc.lng,
         'expiresInMinutes': expiresInMinutes,
+        if (callFavorites && favoriteCount > 0) 'callFavorites': true,
       };
       final d = description.text.trim();
       if (d.isNotEmpty) body['description'] = d;
@@ -82,7 +98,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('도움 요청하기')),
+      backgroundColor: AppColors.card,
+      appBar: AppBar(backgroundColor: AppColors.card, title: const Text('도움 요청하기')),
       body: SafeArea(
         child: Form(
           key: formKey,
@@ -121,8 +138,16 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                 ],
                 onChanged: (v) => setState(() => expiresInMinutes = v ?? 120),
               ),
+              if (favoriteCount > 0)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: callFavorites,
+                  onChanged: (v) => setState(() => callFavorites = v),
+                  title: const Text('단골 도우미에게 먼저 알리기', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('단골 $favoriteCount명에게 "단골 요청" 알림이 가요. 다른 이웃에게는 평소처럼 알려요.'),
+                ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 '현재 위치로 등록됩니다. 정확한 위치는 도우미가 수락한 뒤에만 공개되고, 그 전에는 대략적인 거리만 보여요.',
                 style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
               ),

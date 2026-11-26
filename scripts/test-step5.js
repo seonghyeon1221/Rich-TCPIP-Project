@@ -15,6 +15,8 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 const HID = process.env.HIDDEN_CATEGORY_CODE; // .env 에서 읽음 (코드에 값을 두지 않는다)
 const HIDN = process.env.HIDDEN_CATEGORY_NAME;
 if (!HID || !HIDN || process.env.HIDDEN_CATEGORY_GENDER !== 'F') { console.error('테스트는 .env 의 HIDDEN_CATEGORY_CODE/NAME 과 HIDDEN_CATEGORY_GENDER=F 를 가정합니다.'); process.exit(1); }
+const PW = 'Test1234pw';
+const CONSENTS = (() => { const V = require('../src/legal/documents').VERSION; return { terms: V, privacy: V, location: V, age14: true, marketing: false }; })(); // 약관 동의(현재 버전) // 테스트 계정 공통 비밀번호
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3000';
 const WS_URL = BASE.replace(/^http/, 'ws') + '/ws';
 let pass = 0;
@@ -60,7 +62,7 @@ async function signup(gender, label) {
     nickname: label + rnd(3), deviceUuid: 'dev-' + rnd(12),
   };
   const v = await api('POST', '/auth/verify-identity', { json: u });
-  const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: u.nickname, deviceUuid: u.deviceUuid } });
+  const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: u.nickname, password: PW, consents: CONSENTS, deviceUuid: u.deviceUuid } });
   if (r.status !== 201) throw new Error(`가입 실패(${label}): ${dump(r)}`);
   return { id: r.data.user.id, token: r.data.accessToken, nickname: u.nickname, label };
 }
@@ -211,6 +213,7 @@ async function main() {
     check('시작 전(accepted)에는 완료 불가 → 409 INVALID_STATE', r.status === 409 && errCode(r) === 'INVALID_STATE', r.data);
     r = await api('POST', `/requests/${x1.id}/qr`, { token: X.token, json: CITY });
     check('시작 전에는 토큰도 못 만듦 → 409 INVALID_STATE', r.status === 409 && errCode(r) === 'INVALID_STATE', r.data);
+    await api('POST', `/requests/${x1.id}/confirm`, { token: X.token, json: {} });
     await api('POST', `/requests/${x1.id}/start`, { token: Y.token, json: {} });
     r = await api('POST', `/requests/${x1.id}/qr`, { token: X.token, json: CITY });
     check('최소 완료 시각 전 토큰 발급 → 409 TOO_EARLY (+남은 초)', r.status === 409 && errCode(r) === 'TOO_EARLY' && r.data.error.remainingSec > 0 && r.data.error.remainingSec <= 200 && !!r.data.error.minCompleteAt, r.data);
@@ -294,6 +297,7 @@ async function main() {
 
     const x2 = (await post(X, { title: T('완료 경쟁 X2') })).data.request;
     await accept(Y, x2.id);
+    await api('POST', `/requests/${x2.id}/confirm`, { token: X.token, json: {} });
     await api('POST', `/requests/${x2.id}/start`, { token: Y.token, json: {} });
     await pool.query('UPDATE help_requests SET min_complete_at = NOW() - INTERVAL 1 SECOND WHERE id = ?', [x2.id]);
     r = await api('POST', `/requests/${x2.id}/qr`, { token: X.token, json: CITY });

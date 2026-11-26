@@ -5,7 +5,7 @@ import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/request_widgets.dart';
 import '../widgets/ui.dart';
-import 'exchange_screen.dart';
+import 'shop_screen.dart';
 import 'mock_ad_screen.dart';
 
 String _num(int n) {
@@ -21,7 +21,7 @@ String _num(int n) {
 const Map<String, String> _reasonLabels = {
   'help_reward': '도움 완료 보상',
   'ad_bonus': '광고 시청 보너스',
-  'exchange': '환전 신청',
+  'exchange': '기프티콘 교환',
   'adjust': '조정 / 환불',
 };
 
@@ -32,7 +32,7 @@ const Map<String, String> _exStatusLabels = {
   'rejected': '거절됨 (포인트 환불)',
 };
 
-/// 포인트: 잔액, 광고 보너스, 환전, 적립/사용 내역, 환전 내역
+/// 포인트: 잔액, 광고 보너스, 기프티콘 교환(상점), 적립/사용 내역, 교환 내역
 class PointsScreen extends StatefulWidget {
   const PointsScreen({super.key, required this.state});
 
@@ -116,32 +116,17 @@ class _PointsScreenState extends State<PointsScreen> {
     await load();
   }
 
-  Future<void> exchange() async {
-    final ok = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => ExchangeScreen(summary: summary)),
-    );
-    if (ok == true) {
-      toast('환전 신청이 접수됐어요. 확인 후 지급돼요.');
-      await load();
-    }
+  Future<void> openShop() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ShopScreen(state: widget.state)));
+    await load();
   }
 
   @override
   Widget build(BuildContext context) {
     final bal = (summary['balance'] as num?)?.toInt() ?? 0;
     final won = (summary['balanceWon'] as num?)?.toInt() ?? 0;
-    final ex = asMap(summary['exchange']);
     final ab = asMap(summary['adBonus']);
     final bonusLeft = ((ab['dailyLimit'] as num?)?.toInt() ?? 0) - ((ab['usedToday'] as num?)?.toInt() ?? 0);
-    final canExchange = ex['canExchangeNow'] == true;
-
-    String exchangeHint() {
-      if (canExchange) return '';
-      final used = (ex['usedToday'] as num?)?.toInt() ?? 0;
-      final limit = (ex['dailyLimit'] as num?)?.toInt() ?? 0;
-      if (used >= limit) return '오늘 환전 신청 횟수를 다 썼어요.';
-      return '${_num((ex['minPoints'] as num?)?.toInt() ?? 0)}포인트부터 환전할 수 있어요.';
-    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('내 포인트')),
@@ -172,20 +157,20 @@ class _PointsScreenState extends State<PointsScreen> {
           onRefresh: load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xxxl),
             children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
+              const DemoBanner(text: '광고와 기프티콘 교환은 시연용이에요. 실제 돈이나 상품은 오가지 않아요.'),
+              RaisedCard(
+                padding: const EdgeInsets.all(Gap.xxl),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const HeroIcon(icon: Icons.savings_outlined, size: 56, color: Color(0xFF8A5A00), background: AppColors.honeySoft),
-                      const SizedBox(height: 10),
-                      const Text('보유 포인트', style: TextStyle(color: AppColors.inkSoft, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 4),
-                      Text('${_num(bal)} P', style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900)),
-                      Text('약 ${_num(won)}원', style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
-                      const SizedBox(height: 16),
+                      Text('보유 포인트', style: TextStyle(color: AppColors.inkSoft, fontSize: AppType.sub, fontWeight: FontWeight.w500)),
+                      const SizedBox(height: 6),
+                      Text('${_num(bal)}P', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.8)),
+                      const SizedBox(height: 2),
+                      Text('약 ${_num(won)}원', style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft)),
+                      const SizedBox(height: Gap.xxl),
                       Row(
                         children: [
                           Expanded(
@@ -198,28 +183,25 @@ class _PointsScreenState extends State<PointsScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: FilledButton(
-                              onPressed: canExchange ? exchange : null,
-                              child: const Text('환전하기'),
+                              onPressed: openShop,
+                              child: const Text('기프티콘 교환'),
                             ),
                           ),
                         ],
                       ),
                       if (bonusLeft > 0) ...[
                         const SizedBox(height: 6),
-                        Text('오늘 광고 보너스 $bonusLeft회 남음', style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
-                      ],
-                      if (!canExchange) ...[
-                        const SizedBox(height: 4),
-                        Text(exchangeHint(), style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+                        Text('오늘 광고 보너스 $bonusLeft회 남음', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
                       ],
                     ],
                   ),
-                ),
               ),
               if (exchanges.isNotEmpty) ...[
-                const SectionLabel('환전 내역'),
+                const SectionLabel('교환 내역'),
                 for (final e in exchanges)
-                  Card(
+                  RaisedCard(
+                    padding: const EdgeInsets.symmetric(vertical: Gap.xs),
+                    margin: const EdgeInsets.only(bottom: Gap.sm),
                     child: ListTile(
                       leading: Icon(e['type'] == 'gifticon' ? Icons.card_giftcard : Icons.payments_outlined),
                       title: Text('${e['type'] == 'gifticon' ? '기프티콘' : '현금'}  ${_num((e['points'] as num?)?.toInt() ?? 0)}P'),
@@ -233,7 +215,8 @@ class _PointsScreenState extends State<PointsScreen> {
               if (history.isEmpty)
                 const EmptyState(icon: Icons.receipt_long_outlined, title: '아직 내역이 없어요.', subtitle: '도움을 완료하면 포인트가 쌓여요.')
               else
-                Card(
+                RaisedCard(
+                  padding: const EdgeInsets.symmetric(vertical: Gap.sm),
                   child: Column(
                     children: [
                       for (final h in history)
@@ -245,7 +228,7 @@ class _PointsScreenState extends State<PointsScreen> {
                             subtitle: Text(clockText(h['createdAt']?.toString())),
                             trailing: Text(
                               '${d > 0 ? '+' : ''}${_num(d)} P',
-                              style: TextStyle(fontWeight: FontWeight.w800, color: d > 0 ? AppColors.sage : AppColors.danger),
+                              style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600, color: d > 0 ? AppColors.accent : AppColors.ink),
                             ),
                           );
                         }),

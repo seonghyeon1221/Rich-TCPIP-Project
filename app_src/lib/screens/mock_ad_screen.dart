@@ -110,7 +110,7 @@ class _MockAdScreenState extends State<MockAdScreen> {
                 child: Container(
                   width: double.infinity,
                   decoration: BoxDecoration(
-                    color: AppColors.coralSoft,
+                    color: AppColors.accentSoft,
                     borderRadius: BorderRadius.circular(24),
                   ),
                   child: Center(
@@ -119,11 +119,11 @@ class _MockAdScreenState extends State<MockAdScreen> {
                         : Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.smart_display_outlined, size: 56, color: AppColors.coral),
+                              Icon(Icons.smart_display_outlined, size: 56, color: AppColors.accent),
                               const SizedBox(height: 12),
                               const Text('모의 광고', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
                               const SizedBox(height: 4),
-                              const Text('실제 광고 SDK 로 교체될 자리예요', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+                              Text('실제 광고 SDK 로 교체될 자리예요', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
                               const SizedBox(height: 20),
                               if (sessionId != null)
                                 SizedBox(
@@ -133,7 +133,7 @@ class _MockAdScreenState extends State<MockAdScreen> {
                                     child: LinearProgressIndicator(
                                       value: total == 0 ? 1 : (total - remaining) / total,
                                       minHeight: 8,
-                                      backgroundColor: Colors.white,
+                                      backgroundColor: AppColors.accentSoft,
                                     ),
                                   ),
                                 ),

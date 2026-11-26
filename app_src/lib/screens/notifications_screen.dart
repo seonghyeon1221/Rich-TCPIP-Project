@@ -8,10 +8,10 @@ import '../services/realtime.dart';
 import '../theme.dart';
 import '../widgets/request_widgets.dart';
 import '../widgets/ui.dart';
-import 'notification_settings_screen.dart';
 import 'request_detail_screen.dart';
 
-/// 알림함: 받은 알림 목록 (앱을 꺼 둔 동안 놓친 알림 포함). 탭하면 읽음 처리 + 해당 요청으로 이동.
+/// 알림함 (오른쪽 위 종 아이콘으로 연다): "읽지 않은 알림만" 보여 준다 (앱을 꺼 둔 동안 놓친 알림 포함).
+/// 탭하면 읽음 처리되어 목록에서 사라지고 해당 요청으로 이동한다. 읽은 알림은 이 목록에 다시 나오지 않는다.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -50,7 +50,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Future<void> load() async {
     try {
-      final res = await Api.i.call('GET', '/notifications', query: {'limit': '30'});
+      final res = await Api.i.call('GET', '/notifications', query: {'limit': '30', 'unreadOnly': 'true'});
       if (!mounted) return;
       final raw = res['items'];
       setState(() {
@@ -75,7 +75,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (before == null || loadingMore) return;
     setState(() => loadingMore = true);
     try {
-      final res = await Api.i.call('GET', '/notifications', query: {'limit': '30', 'before': '$before'});
+      final res = await Api.i.call('GET', '/notifications', query: {'limit': '30', 'unreadOnly': 'true', 'before': '$before'});
       if (!mounted) return;
       final raw = res['items'];
       setState(() {
@@ -95,7 +95,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       final res = await Api.i.call('POST', '/notifications/read', body: {'all': true});
       if (!mounted) return;
       setState(() {
-        items = [for (final n in items) {...n, 'read': true}];
+        items = [];
+        nextBefore = null;
       });
       final n = res['unreadCount'];
       Realtime.i.setUnread(n is num ? n.toInt() : 0);
@@ -109,7 +110,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final id = (n['id'] as num?)?.toInt();
     final reqId = (n['requestId'] as num?)?.toInt();
     if (id != null && n['read'] != true) {
-      setState(() => items = [for (final x in items) x['id'] == n['id'] ? {...x, 'read': true} : x]);
+      setState(() => items = [for (final x in items) if (x['id'] != n['id']) x]); // 읽은 알림은 목록에서 바로 사라진다
       try {
         final res = await Api.i.call('POST', '/notifications/read', body: {'ids': [id]});
         final c = res['unreadCount'];
@@ -129,12 +130,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       appBar: AppBar(
         title: const Text('알림'),
         actions: [
-          TextButton(onPressed: items.any((n) => n['read'] != true) ? markAllRead : null, child: const Text('모두 읽음')),
-          IconButton(
-            tooltip: '알림 설정',
-            icon: const Icon(Icons.tune),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NotificationSettingsScreen())),
-          ),
+          TextButton(onPressed: items.isNotEmpty ? markAllRead : null, child: const Text('모두 읽음')),
         ],
       ),
       body: Builder(builder: (context) {
@@ -167,18 +163,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   SizedBox(height: 72),
                   EmptyState(
                     icon: Icons.notifications_none,
-                    title: '받은 알림이 없어요.',
-                    subtitle: '새 도움 요청이나 진행 소식이 오면 여기에 모여요.',
+                    title: '새 알림이 없어요.',
+                    subtitle: '새 도움 요청이나 진행 소식이 오면 여기에 모여요. 읽은 알림은 여기서 사라져요.',
                   ),
                 ])
               : ListView.builder(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xxl),
                   itemCount: items.length + (nextBefore != null ? 1 : 0),
                   itemBuilder: (context, i) {
                     if (i == items.length) {
                       return Padding(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.symmetric(vertical: Gap.sm),
                         child: OutlinedButton(
                           onPressed: loadingMore ? null : loadMore,
                           child: Text(loadingMore ? '불러오는 중…' : '더 보기'),
@@ -187,21 +183,48 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     }
                     final n = items[i];
                     final unread = n['read'] != true;
-                    return Card(
-                      color: unread ? AppColors.coralSoft.withValues(alpha: 0.45) : AppColors.card,
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                        leading: CircleAvatar(
-                          backgroundColor: unread ? AppColors.coralSoft : AppColors.line,
-                          child: Icon(
-                            unread ? Icons.notifications_active : Icons.notifications_none,
-                            color: unread ? AppColors.coral : AppColors.inkSoft,
+                    return RaisedCard(
+                      margin: const EdgeInsets.only(bottom: Gap.sm),
+                      padding: const EdgeInsets.all(Gap.lg),
+                      onTap: () => openItem(n),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          GlowIcon(
+                            icon: unread ? Icons.notifications_rounded : Icons.notifications_none_rounded,
+                            size: 40,
+                            color: unread ? AppColors.accent : AppColors.inkMute,
                           ),
-                        ),
-                        title: Text('${n['title'] ?? ''}', style: TextStyle(fontWeight: unread ? FontWeight.w800 : FontWeight.w600)),
-                        subtitle: Text('${n['body'] ?? ''}\n${clockText(n['createdAt']?.toString())}'),
-                        isThreeLine: true,
-                        onTap: () => openItem(n),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text('${n['title'] ?? ''}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: AppType.body, fontWeight: unread ? FontWeight.w600 : FontWeight.w500)),
+                                    ),
+                                    if (unread)
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        margin: const EdgeInsets.only(left: Gap.sm),
+                                        decoration: BoxDecoration(color: AppColors.live, shape: BoxShape.circle),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text('${n['body'] ?? ''}', style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft, height: 1.45)),
+                                const SizedBox(height: 6),
+                                Text(clockText(n['createdAt']?.toString()), style: TextStyle(fontSize: AppType.micro, color: AppColors.inkMute)),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     );
                   },

@@ -11,10 +11,13 @@ const groupRoutes = require('./routes/groups');
 const meRoutes = require('./routes/me');
 const categoryRoutes = require('./routes/categories');
 const requestRoutes = require('./routes/requests');
+const favoriteRoutes = require('./routes/favorites');
 const notificationRoutes = require('./routes/notifications');
 const pointRoutes = require('./routes/points');
 const membershipRoutes = require('./routes/membership');
 const safetyRoutes = require('./routes/safety');
+const legalRoutes = require('./routes/legal');
+const shopRoutes = require('./routes/shop');
 
 function createApp() {
   const app = express();
@@ -33,12 +36,15 @@ function createApp() {
   });
 
   app.use('/health', healthRoutes);
+  app.use('/legal', rateLimit({ max: config.rate.normal }), legalRoutes);
   app.use('/auth', rateLimit({ max: config.auth.rateLimitPerMin }), authRoutes);
   app.use('/groups', groupRoutes);
   app.use('/me', meRoutes);
   app.use('/categories', categoryRoutes);
   app.use('/requests', requestRoutes);
+  app.use('/favorites', favoriteRoutes);
   app.use('/notifications', notificationRoutes);
+  app.use('/shop', shopRoutes); // 포인트 상점: 기프티콘 교환 / 보관함
   app.use('/', pointRoutes); // /points, /points/history, /ads/*, /exchanges
   app.use('/', membershipRoutes); // /membership, /premium/*, PUT /me/emoji
   app.use('/', safetyRoutes); // /reports, /blocks

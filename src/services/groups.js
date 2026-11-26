@@ -2,6 +2,7 @@
 const { pool } = require('../db');
 const { generateGroupName } = require('./groupNaming');
 const { HttpError } = require('../errors');
+const { iso } = require('../utils/time');
 
 // 내가 보는 그룹 이름: 내가 정한 이름(alias)이 있으면 그것, 없으면 AI 가 지은 기본 이름.
 // alias 는 본인 응답에만 들어가고 다른 멤버에게는 어떤 경로로도 나가지 않는다.
@@ -12,6 +13,27 @@ const groupDto = (id, defaultName, alias, memberCount) => ({
   customName: alias || null,
   memberCount: Number(memberCount),
 });
+
+// "지금 이 Wi-Fi 에 접속 중" 으로 칠 시간 (분). 앱이 켜져 있는 동안 주기적으로 /groups/check 를 부르며 갱신된다.
+const ONLINE_WINDOW_MIN = 10;
+
+/** 이 기기가 지금 이 네트워크에 있다고 기록 (접속 중 인원 계산용). 네트워크 해시만 저장하고 IP 는 남기지 않는다. */
+async function touchPresence(db, deviceId, net) {
+  if (!deviceId) return;
+  await db.query('UPDATE devices SET last_seen_at = NOW(), last_network_hash = ? WHERE id = ?', [net.hash, deviceId]);
+}
+
+/** 이 그룹 멤버 중 지금 이 Wi-Fi 에 접속해 있는 사람 수 (로그아웃된 기기 제외) */
+async function onlineCount(db, groupId, net) {
+  const [[r]] = await db.query(
+    `SELECT COUNT(DISTINCT d.user_id) AS n
+       FROM devices d JOIN group_members m ON m.user_id = d.user_id AND m.group_id = ?
+      WHERE d.last_network_hash = ? AND d.refresh_token_hash IS NOT NULL
+        AND d.last_seen_at >= NOW() - INTERVAL ? MINUTE`,
+    [groupId, net.hash, ONLINE_WINDOW_MIN]
+  );
+  return Number(r.n);
+}
 
 const PROMPT_NO_GROUP = '이 네트워크에는 아직 그룹이 없습니다. 새 그룹을 만들고 가입하시겠습니까?';
 const PROMPT_JOIN = '이 네트워크의 그룹에 가입하시겠습니까?';
@@ -35,11 +57,16 @@ async function getNetworkState(db, userId, net) {
   if (!rows.length) return { state: 'no_group', prompt: PROMPT_NO_GROUP };
 
   const g = rows[0];
+  const online = await onlineCount(db, g.id, net);
   if (Number(g.is_member) === 1) {
-    return { state: 'member', group: groupDto(g.id, g.name, g.my_alias, g.member_count) };
+    return { state: 'member', group: { ...groupDto(g.id, g.name, g.my_alias, g.member_count), onlineCount: online } };
   }
   // 아직 가입 전이므로 기본 이름만 보여 준다 (그룹 id 도 노출하지 않음)
-  return { state: 'join_available', group: groupDto(undefined, g.name, null, g.member_count), prompt: PROMPT_JOIN };
+  return {
+    state: 'join_available',
+    group: { ...groupDto(undefined, g.name, null, g.member_count), onlineCount: online },
+    prompt: PROMPT_JOIN,
+  };
 }
 
 /**
@@ -127,4 +154,33 @@ async function setAlias(userId, net, name) {
   return (await getNetworkState(pool, userId, net)).group;
 }
 
-module.exports = { getNetworkState, joinGroup, setAlias };
+/**
+ * 내가 가입한 Wi-Fi 그룹 전체. 리치의 그룹은 Wi-Fi(네트워크) 하나에 하나씩 생기고,
+ * 그 Wi-Fi 에 실제로 연결돼 있을 때만 열린다 → 지금 연결된 그룹(isCurrent)만 들어갈 수 있다.
+ * 네트워크 정보(해시/주소)는 내려보내지 않는다.
+ */
+async function listMyGroups(userId, net) {
+  const [rows] = await pool.query(
+    `SELECT g.id, g.name, m.alias, m.joined_at, (g.network_hash = ?) AS is_current,
+            (SELECT COUNT(*) FROM group_members x WHERE x.group_id = g.id) AS member_count,
+            (SELECT MAX(d.last_seen_at) FROM devices d WHERE d.user_id = ? AND d.last_network_hash = g.network_hash) AS my_last_seen
+       FROM group_members m JOIN local_groups g ON g.id = m.group_id
+      WHERE m.user_id = ?
+      ORDER BY is_current DESC, my_last_seen DESC, m.joined_at DESC`,
+    [net.hash, userId, userId]
+  );
+  const out = [];
+  for (const r of rows) {
+    const current = Number(r.is_current) === 1;
+    out.push({
+      ...groupDto(r.id, r.name, r.alias, r.member_count),
+      isCurrent: current,
+      onlineCount: current ? await onlineCount(pool, r.id, net) : null,
+      joinedAt: iso(r.joined_at),
+      lastVisitedAt: iso(r.my_last_seen),
+    });
+  }
+  return out;
+}
+
+module.exports = { getNetworkState, joinGroup, setAlias, touchPresence, listMyGroups, ONLINE_WINDOW_MIN };

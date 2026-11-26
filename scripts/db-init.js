@@ -66,6 +66,41 @@ const safeId = (n, v) => {
         console.log(`[ok] 마이그레이션: ${table}.${column} 추가`);
       }
     };
+    await ensureColumn('help_requests', 'helper_confirmed', "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '요청자가 도우미를 확인(수락)했는지. 0 이면 확인 대기 중이라 채팅/시작 불가'");
+    await ensureColumn('users', 'hide_from_ranking', "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 이면 동네 랭킹에 내 닉네임을 보이지 않는다 (내 순위는 나에게만 보임)'");
+    await ensureColumn('users', 'deleted_at', "DATETIME NULL COMMENT '탈퇴한 시각'");
+    // ENUM 에 값 추가 (이미 들어 있으면 건너뜀)
+    const ensureEnumValue = async (table, column, value, ddl) => {
+      const [[{ t }]] = await conn.query(
+        'SELECT column_type AS t FROM information_schema.columns WHERE table_schema = ? AND table_name = ? AND column_name = ?',
+        [dbName, table, column]
+      );
+      if (!String(t).includes(`'${value}'`)) {
+        await conn.query(`ALTER TABLE \`${dbName}\`.\`${table}\` MODIFY COLUMN ${column} ${ddl}`);
+        console.log(`[ok] 마이그레이션: ${table}.${column} 에 '${value}' 추가`);
+      }
+    };
+    await ensureEnumValue('users', 'status', 'deleted', "ENUM('active','suspended','banned','deleted') NOT NULL DEFAULT 'active'");
+    await ensureEnumValue('point_ledger', 'reason', 'tip_in', "ENUM('help_reward','ad_bonus','exchange','adjust','tip_out','tip_in') NOT NULL");
+    // 채팅 평문(body) → 암호문(body_enc) 이전: 이미 평문으로 쌓인 메시지가 있으면 암호화해 옮기고 평문 열을 지운다
+    {
+      const colExists = async (t, c) => Number((await conn.query(
+        'SELECT COUNT(*) AS c FROM information_schema.columns WHERE table_schema = ? AND table_name = ? AND column_name = ?', [dbName, t, c]))[0][0].c) > 0;
+      if (await colExists('chat_messages', 'body')) {
+        const cc = require('../src/utils/chatCrypto');
+        const key = cc.loadKey(need('CHAT_ENCRYPTION_KEY'));
+        if (!(await colExists('chat_messages', 'body_enc'))) {
+          await conn.query(`ALTER TABLE \`${dbName}\`.chat_messages ADD COLUMN body_enc VARBINARY(4100) NULL`);
+        }
+        const [old] = await conn.query(`SELECT id, request_id, helper_id, sender_id, body FROM \`${dbName}\`.chat_messages WHERE body_enc IS NULL`);
+        for (const m of old) {
+          const enc = cc.encrypt(m.body, { id: m.id, requestId: m.request_id, helperId: m.helper_id, senderId: m.sender_id }, key);
+          await conn.query(`UPDATE \`${dbName}\`.chat_messages SET body_enc = ? WHERE id = ?`, [enc, m.id]);
+        }
+        await conn.query(`ALTER TABLE \`${dbName}\`.chat_messages MODIFY body_enc VARBINARY(4100) NOT NULL, DROP COLUMN body`);
+        console.log(`[ok] 마이그레이션: 채팅 평문 ${old.length}건을 암호화하고 평문 열(body) 삭제`);
+      }
+    }
     await ensureColumn('qr_tokens', 'requester_lat', "DECIMAL(9,6) NULL COMMENT '토큰 발급 시 요청자 GPS (완료 시 도우미와 근접 검증)'");
     await ensureColumn('qr_tokens', 'requester_lng', 'DECIMAL(9,6) NULL');
     await ensureColumn('ad_logs', 'session_id', "CHAR(32) NULL COMMENT '광고 시청 세션 id (한 번만 인정)'");
@@ -81,6 +116,10 @@ const safeId = (n, v) => {
       console.log('[ok] 마이그레이션: ad_logs.uq_ad_session 추가');
     }
     await ensureColumn('group_members', 'alias', "VARCHAR(30) NULL COMMENT '이 사용자만 보는 내가 정한 그룹 이름 (다른 멤버에게는 절대 노출 안 됨)'");
+    await ensureColumn('users', 'password_hash', "VARCHAR(255) NULL COMMENT '로그인 비밀번호 해시(scrypt). NULL 이면 비밀번호 도입 전 가입자'");
+    await ensureColumn('users', 'login_fail_count', "INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '비밀번호 연속 실패 횟수'");
+    await ensureColumn('users', 'login_locked_until', "DATETIME NULL COMMENT '연속 실패로 로그인이 잠긴 시각까지'");
+    await ensureColumn('devices', 'device_name', "VARCHAR(40) NULL COMMENT '기기 종류 표시용 (예: Android, iPhone)'");
     await ensureColumn('blocks', 'ref', "CHAR(24) NULL COMMENT '차단 해제용 무작위 번호'");
     const ensureUnique = async (table, index, cols) => {
       const [[{ n }]] = await conn.query(

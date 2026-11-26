@@ -4,6 +4,7 @@ const { HttpError } = require('../errors');
 const { iso } = require('../utils/time');
 const hub = require('../realtime/hub');
 const { newId } = require('../utils/ids');
+const push = require('./push');
 
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
@@ -29,6 +30,8 @@ async function deliver(groupId, requestId, type, title, body, userIds) {
   );
   let live = 0;
   for (const r of rows) live += hub.sendToUser(Number(r.user_id), groupId, { type: 'notification', notification: toDto(r) });
+  // 앱이 꺼져 있거나 백그라운드인 기기에는 OS 푸시로도 알린다 (내용 없는 고정 문구만. 기다리지 않고 보냄)
+  push.sendToUsers(userIds, push.forNotification(type, requestId, title));
   return live;
 }
 
@@ -50,7 +53,7 @@ async function loadRequest(requestId) {
  *  - 사용자가 그 카테고리 알림을 껐으면 제외 (설정이 없으면 켜짐)
  *  - 정지/영구정지 계정, 차단 관계(양방향) 제외
  */
-async function notifyRequestCreated(requestId) {
+async function notifyRequestCreated(requestId, { callFavorites = false } = {}) {
   const r = await loadRequest(requestId);
   if (!r) return 0;
   const [rec] = await pool.query(
@@ -72,28 +75,51 @@ async function notifyRequestCreated(requestId) {
               OR (b.blocker_id = r.requester_id AND b.blocked_id = u.id))`,
     [requestId]
   );
-  return deliver(
+  let ids = rec.map((x) => Number(x.id));
+  let sent = 0;
+  if (callFavorites && ids.length) {
+    // 단골 도우미에게는 "단골 요청" 알림을 따로 보내고, 일반 새 요청 알림은 그 사람들을 뺀 나머지에게
+    const [favs] = await pool.query(
+      'SELECT helper_id FROM favorite_helpers WHERE user_id = ? AND helper_id IN (?)',
+      [Number(r.requester_id), ids]
+    );
+    const favIds = favs.map((f) => Number(f.helper_id));
+    if (favIds.length) {
+      sent += await deliver(
+        Number(r.group_id), requestId, 'request_favorite', '단골 요청이 도착했어요',
+        clip(`[${r.category_name}] ${r.title}`, 255), favIds
+      );
+      ids = ids.filter((id) => !favIds.includes(id));
+    }
+  }
+  return sent + (await deliver(
     Number(r.group_id), requestId, 'request_created', '새 도움 요청',
-    clip(`[${r.category_name}] ${r.title}`, 255), rec.map((x) => Number(x.id))
-  );
+    clip(`[${r.category_name}] ${r.title}`, 255), ids
+  ));
 }
 
 const MESSAGES = {
-  request_accepted: (r) => ['도우미가 수락했어요', `${r.helper_nickname || '누군가'}님이 "${r.title}" 요청을 수락했습니다.`],
+  request_accepted: (r) => ['도우미가 수락했어요', `${r.helper_nickname || '누군가'}님이 "${r.title}" 요청을 수락했습니다. 수락할까요?`],
+  request_confirmed: (r) => ['요청자가 수락을 확인했어요', `"${r.title}" 요청의 채팅이 열렸어요. 대화를 나눈 뒤 도움을 시작해 주세요.`],
+  request_declined: (r) => ['요청자가 수락하지 않았어요', `"${r.title}" 요청은 다른 도우미를 찾게 됩니다.`],
+  request_confirm_timeout: (r) => ['수락 확인 시간이 지났어요', `"${r.title}" 요청은 확인이 없어 다시 대기 상태로 돌아갔어요.`],
+  request_confirm_timeout_helper: (r) => ['요청자의 확인이 없었어요', `"${r.title}" 요청은 확인 시간이 지나 다시 대기 상태로 돌아갔어요.`],
   request_started: (r) => ['도움이 시작됐어요', `"${r.title}" 도움이 시작되었습니다.`],
   request_withdrawn: (r) => ['도우미가 포기했어요', `"${r.title}" 요청이 다시 대기 상태로 돌아갑니다.`],
   request_cancelled: (r) => ['요청이 취소됐어요', `"${r.title}" 요청이 취소되었습니다.`],
   request_completed: (r) => ['도움이 완료됐어요', `"${r.title}" 도움이 완료되었습니다. 수고하셨어요!`],
   request_expired: (r) => ['요청이 마감됐어요', `"${r.title}" 요청이 아무도 수락하지 않아 마감되었습니다.`],
+  review_received: (r) => ['후기가 도착했어요', `"${r.title}" 도움에 대한 후기가 도착했어요. 내 정보에서 확인해 보세요.`],
+  tip_received: (r, extra) => ['팁을 받았어요', `"${r.title}" 도움에 ${Number(extra && extra.points) || 0}포인트 팁이 도착했어요. 감사 인사를 받았네요!`],
 };
 
 // 내 요청/내가 돕는 요청의 상태 변화 → 상대 한 사람에게 (카테고리 알림 설정과 무관)
-async function notifyUser(userId, type, requestId) {
+async function notifyUser(userId, type, requestId, extra) {
   const make = MESSAGES[type];
   if (!make || !userId) return 0;
   const r = await loadRequest(requestId);
   if (!r) return 0;
-  const [title, body] = make(r);
+  const [title, body] = make(r, extra);
   return deliver(Number(r.group_id), requestId, type, title, clip(body, 255), [Number(userId)]);
 }
 

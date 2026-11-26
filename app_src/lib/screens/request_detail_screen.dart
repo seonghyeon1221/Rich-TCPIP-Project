@@ -10,9 +10,13 @@ import '../services/realtime.dart';
 import '../theme.dart';
 import '../widgets/animated_emoji.dart';
 import '../widgets/code_input_dialog.dart';
+import '../widgets/edit_request_dialog.dart';
+import '../widgets/feedback_card.dart';
 import '../widgets/report_dialog.dart';
 import '../widgets/request_widgets.dart';
+import '../widgets/stat_widgets.dart';
 import '../widgets/ui.dart';
+import 'chat_screen.dart';
 import 'completion_qr_screen.dart';
 import 'scan_screen.dart';
 
@@ -124,6 +128,34 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
         await Api.i.call('POST', '/requests/${widget.requestId}/accept', body: {'lat': loc.lat, 'lng': loc.lng});
       }, done: '수락했어요. 요청자에게 알림이 갑니다.');
 
+  /// 요청자: 도우미의 수락을 확인 → 채팅이 열린다
+  Future<void> confirmHelper() async {
+    var ok = false;
+    await act(() async {
+      await Api.i.call('POST', '/requests/${widget.requestId}/confirm');
+      ok = true;
+    }, done: '수락했어요. 이제 채팅으로 이야기할 수 있어요.');
+    if (ok && mounted) openChat();
+  }
+
+  /// 요청자: 도우미를 거절 → 요청은 다시 대기 상태
+  Future<void> rejectHelper() async {
+    if (!await confirm('이 도우미를 거절할까요? 요청은 다시 다른 사람에게 열려요.', ok: '거절')) return;
+    await act(() async {
+      await Api.i.call('POST', '/requests/${widget.requestId}/reject');
+    }, done: '거절했어요. 요청은 다시 다른 도우미를 기다려요.');
+  }
+
+  Future<void> openChat() async {
+    final r = req;
+    if (r == null) return;
+    final peer = r['isMine'] == true ? asMap(r['helper']) : asMap(r['requester']);
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => ChatScreen(requestId: widget.requestId, requestTitle: '${r['title'] ?? ''}', peerName: '${peer['nickname'] ?? ''}'),
+    ));
+    if (mounted) await load(); // 읽음 표시가 바뀌었으니 새로 불러온다
+  }
+
   Future<void> start() => act(() async {
         await Api.i.call('POST', '/requests/${widget.requestId}/start');
       }, done: '도움을 시작했어요.');
@@ -201,11 +233,69 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     }, done: '도움을 포기했어요.');
   }
 
+  /// 요청자: 대기 중인 요청의 제목/설명 고치기
+  Future<void> editRequest() async {
+    final r = req;
+    if (r == null) return;
+    final res = await showEditRequestDialog(
+      context,
+      title: (r['title'] ?? '').toString(),
+      description: (r['description'] ?? '').toString(),
+    );
+    if (res == null || !mounted) return;
+    await act(() async {
+      await Api.i.call('PATCH', '/requests/${widget.requestId}', body: <String, dynamic>{'title': res['title'], 'description': res['description']});
+    }, done: '요청을 고쳤어요.');
+  }
+
+  static const Map<int, String> extendOptions = {30: '30분', 60: '1시간', 180: '3시간'};
+
+  /// 요청자: 마감 시간 늘리기 (등록 후 최대 24시간까지)
+  Future<void> extend() async {
+    final minutes = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('마감 시간 늘리기'),
+        children: [
+          for (final e in extendOptions.entries)
+            SimpleDialogOption(onPressed: () => Navigator.of(ctx).pop(e.key), child: Text('+${e.value}')),
+        ],
+      ),
+    );
+    if (minutes == null || !mounted) return;
+    await act(() async {
+      await Api.i.call('PATCH', '/requests/${widget.requestId}', body: <String, dynamic>{'extendMinutes': minutes});
+    }, done: '마감 시간을 늘렸어요. (등록 후 최대 24시간까지)');
+  }
+
+  /// 요청자: 취소/마감된 요청을 같은 내용으로 새로 올리기
+  Future<void> repost() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final res = await Api.i.call('POST', '/requests/${widget.requestId}/repost');
+      final id = (asMap(res['request'])['id'] as num?)?.toInt();
+      toast('같은 내용으로 다시 올렸어요.');
+      if (id != null && mounted) {
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RequestDetailScreen(requestId: id)));
+      }
+    } on ApiException catch (e) {
+      toast(apiMessage(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> cancel() async {
     if (!await confirm('이 요청을 취소할까요?', ok: '취소하기')) return;
     await act(() async {
       await Api.i.call('POST', '/requests/${widget.requestId}/cancel');
     }, done: '요청을 취소했어요.');
+  }
+
+  String chatLabel(Map<String, dynamic> r) {
+    final n = (r['chatUnread'] as num?)?.toInt() ?? 0;
+    return n > 0 ? '채팅 (안 읽음 $n)' : '채팅';
   }
 
   List<Widget> actions(Map<String, dynamic> r) {
@@ -216,23 +306,36 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
 
     FilledButton primary(String label, VoidCallback f) => FilledButton(
           onPressed: busy ? null : f,
-          child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(label)),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
+          child: Text(label),
         );
     OutlinedButton secondary(String label, VoidCallback f) => OutlinedButton(
           onPressed: busy ? null : f,
-          child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(label)),
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(54)),
+          child: Text(label),
         );
 
     if (status == 'waiting') {
       if (!mine) out.add(primary('도와주기 (수락)', accept));
-      if (mine) out.add(secondary('요청 취소', cancel));
+      if (mine) {
+        out.add(secondary('내용 수정', editRequest));
+        out.add(secondary('마감 시간 늘리기', extend));
+        out.add(secondary('요청 취소', cancel));
+      }
     } else if (status == 'accepted') {
+      final confirmed = r['helperConfirmed'] == true;
+      if (mine && !confirmed) {
+        out.add(primary('수락', confirmHelper));
+        out.add(secondary('거절', rejectHelper));
+      }
+      if (confirmed) out.add(primary(chatLabel(r), openChat));
       if (helping) {
-        out.add(primary('도움 시작', start));
+        if (confirmed) out.add(primary('도움 시작', start));
         out.add(secondary('포기', withdraw));
       }
       if (mine) out.add(secondary('요청 취소', cancel));
     } else if (status == 'in_progress') {
+      out.add(secondary(chatLabel(r), openChat));
       if (helping) {
         out.add(primary('완료하기 (QR 스캔)', scan));
         out.add(secondary('코드 직접 입력', typeCode));
@@ -243,24 +346,31 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
         out.add(secondary('요청 취소', cancel));
       }
     }
+    if ((status == 'cancelled' || status == 'expired') && mine) out.add(primary('같은 내용으로 다시 올리기', repost));
+    // 끝난 요청의 대화는 읽기 전용으로 볼 수 있다 (도우미가 정해졌고 확인된 경우)
+    if ((status == 'completed' || status == 'cancelled') && r['helperConfirmed'] == true && (mine || helping)) {
+      out.add(secondary(r['chatUnread'] is num && (r['chatUnread'] as num) > 0 ? chatLabel(r) : '채팅 보기', openChat));
+    }
     return [
       for (final w in out) Padding(padding: const EdgeInsets.only(bottom: 8), child: w),
     ];
   }
 
-  static const TextStyle valueStyle = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
+  static const TextStyle valueStyle = TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w500);
 
-  Widget infoRow(String label, String value, {List<InlineSpan>? spans}) {
+  /// 정보 한 줄: 왼쪽 항목 이름(회색), 오른쪽 값
+  Widget infoRow(String label, String value, {List<InlineSpan>? spans, Color? color}) {
+    final style = color == null ? valueStyle : valueStyle.copyWith(color: color, fontWeight: FontWeight.w600);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 84, child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.inkSoft))),
+          SizedBox(width: 88, child: Text(label, style: TextStyle(fontSize: AppType.body, color: AppColors.inkSoft))),
           Expanded(
             child: spans == null
-                ? Text(value, style: valueStyle)
-                : Text.rich(TextSpan(children: spans), style: valueStyle),
+                ? Text(value, textAlign: TextAlign.right, style: style)
+                : Text.rich(TextSpan(children: spans), textAlign: TextAlign.right, style: style),
           ),
         ],
       ),
@@ -314,28 +424,36 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
             onRefresh: load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xxxl),
               children: [
-                Row(
-                  children: [
-                    Pill('${cat['name'] ?? ''}'),
-                    const Spacer(),
-                    StatusChip(status: status),
-                  ],
+                RaisedCard(
+                  padding: const EdgeInsets.all(Gap.xxl),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Pill('${cat['name'] ?? ''}', color: AppColors.inkSoft, background: AppColors.card2),
+                          const SizedBox(width: 6),
+                          StatusChip(status: status),
+                        ],
+                      ),
+                      const SizedBox(height: Gap.lg),
+                      Text('${r['title'] ?? ''}', style: Theme.of(context).textTheme.headlineSmall),
+                      if (desc.isNotEmpty) ...[
+                        const SizedBox(height: Gap.md),
+                        Text(desc, style: TextStyle(fontSize: AppType.body, height: 1.6, color: AppColors.ink.withValues(alpha: 0.85))),
+                      ],
+                      const SizedBox(height: Gap.xl),
+                      Text('+${r['rewardPoints'] ?? 0}P',
+                          style: TextStyle(fontSize: AppType.h1, fontWeight: FontWeight.w700, color: AppColors.gold, letterSpacing: -0.4)),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                Text('${r['title'] ?? ''}', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
-                if (desc.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(desc, style: const TextStyle(height: 1.5)),
-                ],
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
+                RaisedCard(
+                  padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: Gap.md),
                     child: Column(
                       children: [
-                        infoRow('보상', '+${r['rewardPoints'] ?? 0}P'),
                         infoRow('요청자', '', spans: nameSpans(rq)),
                         if (helper != null) infoRow('도우미', '', spans: nameSpans(helper)),
                         if (dist.isNotEmpty) infoRow('거리', dist),
@@ -347,14 +465,30 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                         if (r['completedAt'] != null) infoRow('완료', clockText(r['completedAt']?.toString())),
                       ],
                     ),
-                  ),
                 ),
+                if (r['isMine'] == true && helper != null && (status == 'accepted' || status == 'in_progress' || status == 'completed'))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: HelperStatsInline(requestId: widget.requestId),
+                  ),
+                if (status == 'completed' && (r['isMine'] == true || r['isHelping'] == true))
+                  FeedbackCard(key: ValueKey<String>('feedback-${widget.requestId}'), requestId: widget.requestId),
                 if (status == 'waiting' && r['isMine'] != true)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 12),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, Gap.xs, 4, Gap.lg),
                     child: Text(
                       '수락하면 현재 위치가 서버로 전송되어 거리를 계산하고, 그 거리에 따라 완료할 수 있는 최소 시간이 정해져요.',
-                      style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                      style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft, height: 1.5),
+                    ),
+                  ),
+                if (status == 'accepted' && r['helperConfirmed'] == false)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, Gap.xs, 4, Gap.lg),
+                    child: Text(
+                      r['isMine'] == true
+                          ? '도우미가 수락했어요. 수락하면 1:1 채팅이 열려요.'
+                          : '요청자가 수락을 확인하면 채팅이 열리고 도움을 시작할 수 있어요.',
+                      style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft, height: 1.5),
                     ),
                   ),
                 ...actions(r),

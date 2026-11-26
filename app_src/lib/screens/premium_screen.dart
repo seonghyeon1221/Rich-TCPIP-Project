@@ -142,40 +142,45 @@ class _PremiumScreenState extends State<PremiumScreen> {
           onRefresh: load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xxxl),
             children: [
-              Card(
-                color: AppColors.honeySoft,
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.workspace_premium, color: AppColors.honey, size: 30),
-                          const SizedBox(width: 8),
-                          Text(active ? '프리미엄 이용 중' : '프리미엄 혜택', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      if (active) Text('${clockText(info['until']?.toString())} 까지'),
+              const DemoBanner(text: '결제는 시연용이에요. 실제로 돈이 빠져나가지 않아요.'),
+              RaisedCard(
+                padding: const EdgeInsets.all(Gap.xxl),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    GlowIcon(icon: Icons.workspace_premium_rounded, size: 48, color: AppColors.gold),
+                    const SizedBox(height: Gap.lg),
+                    Text(active ? '프리미엄 이용 중' : '프리미엄 혜택', style: Theme.of(context).textTheme.headlineSmall),
+                    if (active) ...[
                       const SizedBox(height: 4),
-                      const Text('• 하루 도움 요청 횟수 제한 없음'),
-                      const Text('• 이름 옆에 움직이는 이모티콘 표시'),
+                      Text('${clockText(info['until']?.toString())} 까지', style: TextStyle(color: AppColors.inkSoft, fontSize: AppType.sub)),
                     ],
-                  ),
+                    const SizedBox(height: Gap.lg),
+                    for (final b in const ['하루 도움 요청 횟수 제한 없음', '이름 옆에 움직이는 이모티콘 표시'])
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Icon(Icons.check_rounded, size: 20, color: AppColors.accent),
+                            const SizedBox(width: Gap.sm),
+                            Expanded(child: Text(b, style: const TextStyle(fontSize: AppType.body))),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
               ),
               if (mock)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(vertical: 4),
                   child: Text('지금은 시험용 결제예요. 실제로 돈이 나가지 않아요.', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
                 ),
               for (final p in plans)
                 Card(
                   child: ListTile(
-                    title: Text('${planName('${p['code']}')}  ·  ${p['days']}일', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    title: Text('${planName('${p['code']}')}  ·  ${p['days']}일', style: const TextStyle(fontWeight: FontWeight.w600)),
                     subtitle: Text('${fmtNum((p['priceWon'] as num?)?.toInt() ?? 0)}원'),
                     trailing: FilledButton(
                       onPressed: busy ? null : () => buy(p),

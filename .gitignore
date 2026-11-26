@@ -36,3 +36,17 @@ app/
 
 # Claude 작업 산출물
 Claude outputs/
+
+# 빌드 결과물
+dist/
+*.apk
+*.ipa
+
+# Flutter 도구가 만드는 캐시/빌드 폴더
+.dart_tool/
+build/
+
+# 로컬 AI 도구 설정/스킬 (프로젝트 코드 아님)
+.agents/
+.claude/
+skills-lock.json

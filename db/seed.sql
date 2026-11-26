@@ -35,3 +35,25 @@ INSERT INTO categories (code, name, required_gender, sort_order) VALUES
   ('etc',    '기타',       NULL, 99)
 ON DUPLICATE KEY UPDATE name = VALUES(name), required_gender = VALUES(required_gender),
                         sort_order = VALUES(sort_order);
+
+-- 포인트 상점 상품 (일반 상품명. 공급사 계약 후 실제 상품 코드/이름으로 교체)
+-- 이미 있는 상품은 이름/가격/정렬만 갱신하고 active(판매 여부)는 운영 중 값을 보존한다
+INSERT INTO shop_products (code, category, name, vendor, description, price_points, face_value_won, valid_days, badge, sort_order) VALUES
+  ('cafe-americano',     'cafe',        '아메리카노',               '카페',       '따뜻한 음료 또는 아이스 음료 중 선택할 수 있어요.', 4500,  4500,  90,  'best', 10),
+  ('cafe-latte',         'cafe',        '카페라떼',                 '카페',       '우유 변경 시 추가 금액이 생길 수 있어요.',          5000,  5000,  90,  NULL,   11),
+  ('cafe-cake-set',      'cafe',        '조각 케이크 + 음료 세트',   '카페',       '케이크 1조각과 아메리카노 1잔 세트예요.',            9900,  9900,  90,  'new',  12),
+  ('cvs-3000',           'convenience', '편의점 금액권 3천원',       '편의점',     '금액만큼 자유롭게 쓰고, 남은 금액은 다음에 써요.',   3000,  3000,  180, 'best', 20),
+  ('cvs-5000',           'convenience', '편의점 금액권 5천원',       '편의점',     '금액만큼 자유롭게 쓰고, 남은 금액은 다음에 써요.',   5000,  5000,  180, NULL,   21),
+  ('cvs-10000',          'convenience', '편의점 금액권 1만원',       '편의점',     '금액만큼 자유롭게 쓰고, 남은 금액은 다음에 써요.',   10000, 10000, 180, NULL,   22),
+  ('cvs-banana-milk',    'convenience', '바나나맛 우유',             '편의점',     '가까운 편의점에서 바로 바꿔 마실 수 있어요.',        1700,  1700,  90,  NULL,   23),
+  ('bakery-5000',        'bakery',      '베이커리 금액권 5천원',     '베이커리',   '빵, 케이크, 음료 모두 쓸 수 있어요.',                 5000,  5000,  180, NULL,   30),
+  ('bakery-donut-set',   'bakery',      '도넛 6개 세트',             '베이커리',   '매장 진열 상품 중 6개를 골라요.',                     8400,  8400,  90,  'new',  31),
+  ('dessert-icecream',   'dessert',     '아이스크림 파인트',         '아이스크림', '맛 3가지를 골라 담을 수 있어요.',                     9800,  9800,  90,  'best', 40),
+  ('dessert-bingsu',     'dessert',     '1인 빙수',                 '디저트',     '계절 메뉴는 매장 상황에 따라 달라요.',                7900,  7900,  90,  NULL,   41),
+  ('food-burger-set',    'food',        '버거 세트',                 '버거',       '버거 + 감자튀김 + 음료 세트예요.',                    7500,  7500,  90,  NULL,   50),
+  ('food-chicken-10000', 'food',        '치킨 금액권 1만원',         '치킨',       '배달·포장 모두 쓸 수 있어요. (배달비 별도)',         10000, 10000, 180, NULL,   51),
+  ('culture-5000',       'culture',     '문화 상품권 5천원',         '문화',       '온라인 서점, 공연, 게임 등에서 쓸 수 있어요.',        5000,  5000,  365, NULL,   60),
+  ('culture-movie',      'culture',     '영화 관람권',               '영화',       '2D 일반 상영 1인 관람권이에요.',                      13000, 13000, 180, NULL,   61)
+ON DUPLICATE KEY UPDATE category = VALUES(category), name = VALUES(name), vendor = VALUES(vendor), description = VALUES(description),
+                        price_points = VALUES(price_points), face_value_won = VALUES(face_value_won), valid_days = VALUES(valid_days),
+                        badge = VALUES(badge), sort_order = VALUES(sort_order);

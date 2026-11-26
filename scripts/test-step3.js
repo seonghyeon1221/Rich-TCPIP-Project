@@ -16,6 +16,8 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 const HID = process.env.HIDDEN_CATEGORY_CODE; // .env 에서 읽음 (코드에 값을 두지 않는다)
 const HIDN = process.env.HIDDEN_CATEGORY_NAME;
 if (!HID || !HIDN || process.env.HIDDEN_CATEGORY_GENDER !== 'F') { console.error('테스트는 .env 의 HIDDEN_CATEGORY_CODE/NAME 과 HIDDEN_CATEGORY_GENDER=F 를 가정합니다.'); process.exit(1); }
+const PW = 'Test1234pw';
+const CONSENTS = (() => { const V = require('../src/legal/documents').VERSION; return { terms: V, privacy: V, location: V, age14: true, marketing: false }; })(); // 약관 동의(현재 버전) // 테스트 계정 공통 비밀번호
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3000';
 const WITH_RATELIMIT = process.argv.includes('--ratelimit');
 let pass = 0;
@@ -67,7 +69,7 @@ async function signup(gender, label) {
     deviceUuid: 'dev-' + rnd(12),
   };
   const v = await api('POST', '/auth/verify-identity', { json: u });
-  const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: u.nickname, deviceUuid: u.deviceUuid } });
+  const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: u.nickname, password: PW, consents: CONSENTS, deviceUuid: u.deviceUuid } });
   if (r.status !== 201) throw new Error(`가입 실패(${label}): ${dump(r)}`);
   return { id: r.data.user.id, token: r.data.accessToken, nickname: u.nickname };
 }
@@ -337,6 +339,9 @@ async function main() {
     check('도우미가 취소 → 403 (취소는 요청자만)', r.status === 403, r.data);
     r = await api('POST', `/requests/${c1.id}/withdraw`, { token: B.token, json: {} });
     check('대기 중(도우미 없음) 요청 포기 → 403', r.status === 403, r.data);
+    r = await api('POST', `/requests/${a1.id}/start`, { token: B.token, json: {} });
+    check('요청자가 수락을 확인하기 전에는 시작 불가 → 409 NOT_CONFIRMED', r.status === 409 && errCode(r) === 'NOT_CONFIRMED', r.data);
+    await api('POST', `/requests/${a1.id}/confirm`, { token: A.token, json: {} });
     r = await api('POST', `/requests/${a1.id}/start`, { token: B.token, json: {} });
     check('도우미 시작 → 200 in_progress', r.status === 200 && r.data.request.status === 'in_progress', r.data);
     r = await api('POST', `/requests/${a1.id}/start`, { token: B.token, json: {} });

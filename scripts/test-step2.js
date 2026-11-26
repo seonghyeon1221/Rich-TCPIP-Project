@@ -10,6 +10,8 @@ const { pool, closePool } = require('../src/db');
 const { resolveNetwork } = require('../src/utils/network');
 const { getNetworkState } = require('../src/services/groups');
 
+const PW = 'Test1234pw';
+const CONSENTS = (() => { const V = require('../src/legal/documents').VERSION; return { terms: V, privacy: V, location: V, age14: true, marketing: false }; })(); // 약관 동의(현재 버전) // 테스트 계정 공통 비밀번호
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3000';
 const WITH_RATELIMIT = process.argv.includes('--ratelimit');
 let pass = 0;
@@ -89,13 +91,13 @@ async function main() {
   const vTokenA = r.data.verificationToken;
 
   section('2. 회원가입');
-  r = await api('POST', '/auth/register', { json: { verificationToken: 'x'.repeat(40), nickname: A.nickname, deviceUuid: A.deviceUuid } });
+  r = await api('POST', '/auth/register', { json: { verificationToken: 'x'.repeat(40), nickname: A.nickname, password: PW, consents: CONSENTS, deviceUuid: A.deviceUuid } });
   check('위조 본인인증 토큰 → 401', r.status === 401 && errCode(r) === 'INVALID_VERIFICATION', r.data);
-  r = await api('POST', '/auth/register', { json: { verificationToken: vTokenA, nickname: 'a', deviceUuid: A.deviceUuid } });
+  r = await api('POST', '/auth/register', { json: { verificationToken: vTokenA, nickname: 'a', password: PW, consents: CONSENTS, deviceUuid: A.deviceUuid } });
   check('닉네임 형식 이상 → 400', r.status === 400, r.data);
-  r = await api('POST', '/auth/register', { json: { verificationToken: vTokenA, nickname: A.nickname, deviceUuid: 'short' } });
+  r = await api('POST', '/auth/register', { json: { verificationToken: vTokenA, nickname: A.nickname, password: PW, consents: CONSENTS, deviceUuid: 'short' } });
   check('deviceUuid 형식 이상 → 400', r.status === 400, r.data);
-  r = await api('POST', '/auth/register', { json: { verificationToken: vTokenA, nickname: A.nickname, deviceUuid: A.deviceUuid } });
+  r = await api('POST', '/auth/register', { json: { verificationToken: vTokenA, nickname: A.nickname, password: PW, consents: CONSENTS, deviceUuid: A.deviceUuid } });
   check('A 가입 → 201 + 토큰', r.status === 201 && r.data.accessToken && r.data.refreshToken, r.data);
   aTokens = r.data;
   const aId = aTokens.user.id;
@@ -107,13 +109,13 @@ async function main() {
   r = await api('POST', '/auth/verify-identity', { json: { ...A, gender: 'M' } }); // 같은 사람이 성별을 바꿔 재인증
   check('같은 사람 재인증 → 이미 가입됨 표시', r.status === 200 && r.data.alreadyRegistered === true, r.data);
   check('재인증 토큰의 성별은 저장된 값(F) 유지', decodeJwt(r.data.verificationToken).g === 'F');
-  const rr = await api('POST', '/auth/register', { json: { verificationToken: r.data.verificationToken, nickname: 'Z' + rnd(4), deviceUuid: 'dev-' + rnd(12) } });
+  const rr = await api('POST', '/auth/register', { json: { verificationToken: r.data.verificationToken, nickname: 'Z' + rnd(4), password: PW, consents: CONSENTS, deviceUuid: 'dev-' + rnd(12) } });
   check('중복 가입 시도 → 409 ALREADY_REGISTERED', rr.status === 409 && errCode(rr) === 'ALREADY_REGISTERED', rr.data);
 
   const vB = await api('POST', '/auth/verify-identity', { json: { ...B } });
-  r = await api('POST', '/auth/register', { json: { verificationToken: vB.data.verificationToken, nickname: A.nickname, deviceUuid: B.deviceUuid } });
+  r = await api('POST', '/auth/register', { json: { verificationToken: vB.data.verificationToken, nickname: A.nickname, password: PW, consents: CONSENTS, deviceUuid: B.deviceUuid } });
   check('닉네임 중복 → 409 NICKNAME_TAKEN', r.status === 409 && errCode(r) === 'NICKNAME_TAKEN', r.data);
-  r = await api('POST', '/auth/register', { json: { verificationToken: vB.data.verificationToken, nickname: B.nickname, deviceUuid: B.deviceUuid } });
+  r = await api('POST', '/auth/register', { json: { verificationToken: vB.data.verificationToken, nickname: B.nickname, password: PW, consents: CONSENTS, deviceUuid: B.deviceUuid } });
   check('B 가입 → 201 (롤백 후 같은 인증 토큰 재사용 가능)', r.status === 201, r.data);
   bTokens = r.data;
   const bId = bTokens.user.id;

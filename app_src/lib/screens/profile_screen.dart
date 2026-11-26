@@ -1,0 +1,398 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../services/api.dart';
+import '../theme.dart';
+import '../widgets/animated_emoji.dart';
+import '../widgets/bell_button.dart';
+import '../widgets/stat_widgets.dart';
+import '../widgets/ui.dart';
+import 'favorites_screen.dart';
+import 'membership_screen.dart';
+import 'points_screen.dart';
+import 'reviews_screen.dart';
+import 'settings_screen.dart';
+import 'shop_screen.dart';
+import 'wifi_groups_screen.dart';
+
+int _int(Object? v) => (v is num) ? v.toInt() : int.tryParse('$v') ?? 0;
+
+/// 오늘 사용량 한 줄 (라벨 + n / 한도 + 진행 막대)
+class _UsageBar extends StatelessWidget {
+  const _UsageBar({required this.label, required this.used, required this.limit, required this.unlimitedText});
+
+  final String label;
+  final int used;
+  final int? limit;
+  final String unlimitedText;
+
+  @override
+  Widget build(BuildContext context) {
+    final lim = limit;
+    final full = lim != null && lim > 0 && used >= lim;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const Spacer(),
+            Text(
+              lim == null ? unlimitedText : '$used / $lim',
+              style: TextStyle(color: full ? AppColors.danger : AppColors.inkSoft, fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+          ],
+        ),
+        if (lim != null && lim > 0) ...[
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: (used / lim).clamp(0.0, 1.0),
+              minHeight: 6,
+              backgroundColor: AppColors.card2,
+              color: full ? AppColors.danger : AppColors.accent,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 내 정보: 프로필 · 도우미 성공률 · 업적 배지 · 포인트 · 오늘 사용량 · 등급 · 받은 후기 · 단골 도우미
+/// (차단 관리는 설정 > 개인정보 및 안전에만 둔다)
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({super.key, required this.state, this.version = 0});
+
+  final AppState state;
+  final int version; // 탭으로 돌아올 때마다 올라가서 성공률/배지를 새로 불러오게 한다
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  Map<String, dynamic>? stats;
+  List<dynamic> badges = [];
+  String? statsError;
+
+  AppState get state => widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    state.addListener(_onState);
+    loadStats();
+  }
+
+  @override
+  void dispose() {
+    state.removeListener(_onState);
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(ProfileScreen old) {
+    super.didUpdateWidget(old);
+    if (old.version != widget.version) {
+      state.loadMe();
+      loadStats();
+    }
+  }
+
+  void _onState() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> loadStats() async {
+    try {
+      final res = await Api.i.call('GET', '/me/stats');
+      if (!mounted) return;
+      setState(() {
+        stats = asMap(res['stats']);
+        badges = res['badges'] is List ? res['badges'] as List : <dynamic>[];
+        statsError = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => statsError = e.message);
+    }
+  }
+
+  Future<void> refresh() async {
+    await Future.wait<void>([state.loadMe(), loadStats()]);
+  }
+
+  void open(Widget w) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => w));
+
+  Widget headerCard(Map<String, dynamic> me, Map<String, dynamic> group, bool isPremium, String tierLabel) {
+    final nick = '${me['nickname'] ?? ''}';
+    final initial = nick.isEmpty ? '?' : String.fromCharCode(nick.runes.first);
+    return Column(
+      children: [
+        // 프로필
+        RaisedCard(
+          onTap: () => open(WifiGroupsScreen(state: state)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: AppColors.accentSoft, shape: BoxShape.circle),
+                    child: Text(initial, style: TextStyle(color: AppColors.accent, fontSize: 22, fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: Gap.lg),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text.rich(
+                          TextSpan(children: nameSpans(me, emojiSize: 18)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: AppType.h2, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.4),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Pill(
+                              '$tierLabel 등급',
+                              color: isPremium ? AppColors.gold : AppColors.accent,
+                              background: isPremium ? AppColors.goldSoft : AppColors.accentSoft,
+                              icon: isPremium ? Icons.workspace_premium : null,
+                            ),
+                            const SizedBox(width: Gap.sm),
+                            Text('누적 도움 ${me['totalHelpCount'] ?? 0}회', style: TextStyle(color: AppColors.inkSoft, fontSize: AppType.caption)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Gap.lg),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: 10),
+                decoration: BoxDecoration(color: AppColors.card2, borderRadius: BorderRadius.circular(10)),
+                child: Row(
+                  children: [
+                    Icon(Icons.wifi_rounded, size: 16, color: AppColors.inkSoft),
+                    const SizedBox(width: Gap.sm),
+                    Expanded(
+                      child: Text(
+                        '${group['name'] ?? ''}${group['memberCount'] != null ? '  ·  이웃 ${group['memberCount']}명' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: AppType.sub, fontWeight: FontWeight.w500, color: AppColors.ink),
+                      ),
+                    ),
+                    Text('내 Wi-Fi 그룹', style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft)),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.inkMute),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        // 포인트
+        RaisedCard(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text('내 포인트', style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft, fontWeight: FontWeight.w500)),
+                        const SizedBox(width: 6),
+                        Pill('시연용', color: AppColors.inkSoft, background: AppColors.card2),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text('${fmtP(me['points'])}P',
+                        style: TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.6)),
+                    const SizedBox(height: Gap.lg),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                            onPressed: () => open(PointsScreen(state: state)),
+                            child: const Text('적립 내역'),
+                          ),
+                        ),
+                        const SizedBox(width: Gap.sm),
+                        Expanded(
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                            onPressed: () => open(ShopScreen(state: state)),
+                            child: const Text('기프티콘 교환'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget usageCard(Map<String, dynamic> reqLimit, Map<String, dynamic> helpLimit) {
+    return RaisedCard(
+      child: Padding(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('오늘 사용량', style: TextStyle(fontWeight: FontWeight.w700, fontSize: AppType.title)),
+            const SizedBox(height: Gap.lg),
+            _UsageBar(
+              label: '도움 요청',
+              used: _int(reqLimit['used']),
+              limit: reqLimit['limit'] == null ? null : _int(reqLimit['limit']),
+              unlimitedText: '제한 없음 (프리미엄)',
+            ),
+            const SizedBox(height: 14),
+            _UsageBar(
+              label: '도움 수락',
+              used: _int(helpLimit['used']),
+              limit: helpLimit['limit'] == null ? null : _int(helpLimit['limit']),
+              unlimitedText: '제한 없음',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget badgeSection() {
+    final earned = badges.where((b) => b is Map && b['earned'] == true).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionLabel('업적 배지  $earned / ${badges.length}'),
+        if (badges.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(statsError ?? '불러오는 중…', style: TextStyle(color: AppColors.inkSoft)),
+          )
+        else
+          BadgeGrid(badges: badges),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = state.me;
+    final tier = asMap(me['tier']);
+    final premium = asMap(me['premium']);
+    final limits = asMap(me['limits']);
+    final reqLimit = asMap(limits['request']);
+    final helpLimit = asMap(limits['helpAccept']);
+    final group = asMap(state.network['group']);
+    final isPremium = premium['active'] == true;
+    final tierLabel = isPremium ? '프리미엄' : '${tier['name'] ?? ''}'; // 프리미엄이면 일반 등급 대신 프리미엄 등급으로 표시
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('내 정보'),
+        actions: [
+          const BellButton(),
+          IconButton(tooltip: '설정', icon: const Icon(Icons.settings_outlined), onPressed: () => open(SettingsScreen(state: state))),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: refresh,
+        child: me.isEmpty
+            ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: const [Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))],
+              )
+            : LayoutBuilder(
+                builder: (context, c) {
+                  final wide = c.maxWidth >= 760;
+                  final left = <Widget>[
+                    headerCard(me, group, isPremium, tierLabel),
+                    SuccessCard(stats: stats),
+                  ];
+                  final right = <Widget>[
+                    badgeSection(),
+                    usageCard(reqLimit, helpLimit),
+                    MenuGroup(
+                      children: [
+                        ListTile(
+                          leading: GlowIcon(icon: Icons.wifi_rounded, size: 36, color: AppColors.accent),
+                          title: const Text('내 Wi-Fi 그룹'),
+                          subtitle: const Text('Wi-Fi 마다 따로 있는 내 그룹 보기'),
+                          trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
+                          onTap: () => open(WifiGroupsScreen(state: state)),
+                        ),
+                        ListTile(
+                          leading: GlowIcon(icon: Icons.confirmation_number_rounded, size: 36, color: AppColors.ok),
+                          title: const Text('기프티콘 보관함'),
+                          subtitle: const Text('교환한 기프티콘 보기 · 사용 완료 표시'),
+                          trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
+                          onTap: () => open(const GifticonsScreen()),
+                        ),
+                        ListTile(
+                          leading: GlowIcon(icon: Icons.workspace_premium_rounded, size: 36, color: AppColors.gold),
+                          title: const Text('회원 등급 · 프리미엄'),
+                          subtitle: Text(isPremium ? '프리미엄 이용 중 (시연용 결제)' : '등급 안내 · 프리미엄 혜택 (결제는 시연용)'),
+                          trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
+                          onTap: () => open(MembershipScreen(state: state)),
+                        ),
+                        ListTile(
+                          leading: GlowIcon(icon: Icons.star_rounded, size: 36, color: AppColors.gold),
+                          title: const Text('받은 후기'),
+                          subtitle: Text(ratingText(stats == null ? null : stats!['rating'])),
+                          trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
+                          onTap: () => open(const ReviewsScreen()),
+                        ),
+                        ListTile(
+                          leading: GlowIcon(icon: Icons.favorite_rounded, size: 36, color: AppColors.danger),
+                          title: const Text('단골 도우미'),
+                          subtitle: const Text('고마운 이웃을 저장하고 먼저 알려요'),
+                          trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
+                          onTap: () => open(const FavoritesScreen()),
+                        ),
+                      ],
+                    ),
+                  ];
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xxxl),
+                    children: [
+                      if (wide)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: Column(children: left)),
+                            const SizedBox(width: Gap.lg),
+                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: right)),
+                          ],
+                        )
+                      else ...[
+                        ...left,
+                        ...right,
+                      ],
+                    ],
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}

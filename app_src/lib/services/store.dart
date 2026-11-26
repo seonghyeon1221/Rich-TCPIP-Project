@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 기기에 저장하는 값: 서버 주소, 기기 id, 자동 로그인용 리프레시 토큰.
@@ -9,9 +10,11 @@ class Store {
 
   static late SharedPreferences _p;
 
-  /// iOS 시뮬레이터는 Mac 과 네트워크를 공유하므로 127.0.0.1 로 Mac 의 서버에 접속된다.
+  /// iOS 시뮬레이터/크롬은 Mac 과 네트워크를 공유하므로 127.0.0.1 로 Mac 의 서버에 접속된다.
+  /// 안드로이드 에뮬레이터에서 127.0.0.1 은 에뮬레이터 자신이라서, Mac(호스트)을 가리키는 10.0.2.2 를 쓴다.
   /// 실제 폰은 서버 PC 의 같은 Wi-Fi IP (예: http://192.168.0.10:3000) 로 바꿔야 한다.
-  static const String defaultServerUrl = 'http://127.0.0.1:3000';
+  static String get defaultServerUrl =>
+      (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ? 'http://10.0.2.2:3000' : 'http://127.0.0.1:3000';
 
   static Future<void> init() async {
     _p = await SharedPreferences.getInstance();
@@ -43,6 +46,13 @@ class Store {
     } else {
       await _p.setString('devLocation', v);
     }
+  }
+
+  /// 화면 모드: 'system'(기기 설정 따라가기, 기본) | 'light' | 'dark'
+  static String get themeMode => _p.getString('themeMode') ?? 'system';
+
+  static Future<void> setThemeMode(String v) async {
+    await _p.setString('themeMode', v);
   }
 
   static String? get refreshToken => _p.getString('refreshToken');

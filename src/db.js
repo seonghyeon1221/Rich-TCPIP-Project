@@ -6,7 +6,7 @@ const config = require('./config');
 const EXPECTED_TABLES = [
   'membership_tiers', 'app_settings', 'users', 'local_groups', 'group_members',
   'devices', 'categories', 'user_category_settings', 'help_requests', 'help_logs',
-  'qr_tokens', 'point_ledger', 'ad_logs', 'exchanges', 'reports', 'blocks', 'reviews', 'premium_orders',
+  'qr_tokens', 'point_ledger', 'ad_logs', 'exchanges', 'reports', 'blocks', 'reviews', 'premium_orders', 'favorite_helpers',
 ];
 
 const pool = mysql.createPool({

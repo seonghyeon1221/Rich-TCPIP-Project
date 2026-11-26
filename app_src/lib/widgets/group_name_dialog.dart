@@ -72,7 +72,7 @@ class _GroupNameDialogState extends State<_GroupNameDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('바꾼 이름은 나에게만 보여요.\n다른 멤버에게는 기본 이름이 그대로 보여요.', style: TextStyle(fontSize: 13, color: AppColors.inkSoft)),
+          Text('바꾼 이름은 나에게만 보여요.\n다른 멤버에게는 기본 이름이 그대로 보여요.', style: TextStyle(fontSize: 13, color: AppColors.inkSoft)),
           const SizedBox(height: 12),
           TextField(
             controller: ctrl,

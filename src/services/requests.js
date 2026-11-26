@@ -8,6 +8,8 @@ const { canTransition } = require('./requestStateMachine');
 const notifier = require('./notifications');
 const limits = require('./limits');
 const { newId } = require('../utils/ids');
+const config = require('../config');
+const chatUnread = require('./chatUnread');
 
 const notFound = () => new HttpError(404, 'NOT_FOUND', '요청을 찾을 수 없습니다.');
 
@@ -35,7 +37,7 @@ const visibleParams = (ctx) => [ctx.groupId, ctx.gender, ctx.userId, ctx.userId]
 
 const SELECT_COLS = `
   SELECT r.id, r.title, r.description, r.status, r.reward_points, r.latitude, r.longitude,
-         r.requester_id, r.helper_id, r.accepted_at, r.min_complete_at, r.completed_at, r.expires_at, r.created_at,
+         r.requester_id, r.helper_id, r.helper_confirmed, r.accepted_at, r.min_complete_at, r.completed_at, r.expires_at, r.created_at,
          c.code AS category_code, c.name AS category_name,
          rq.nickname AS rq_nickname, rq.tier_code AS rq_tier,
          (rq.status = 'banned' OR (rq.status = 'suspended' AND (rq.suspended_until IS NULL OR rq.suspended_until > NOW()))) AS rq_restricted,
@@ -76,13 +78,15 @@ function toDto(row, viewerId) {
   }
 
   if (participant) {
-    dto.location = { lat: Number(row.latitude), lng: Number(row.longitude) };
+    if (row.latitude !== null && row.longitude !== null) dto.location = { lat: Number(row.latitude), lng: Number(row.longitude) }; // 탈퇴한 요청자의 요청은 좌표가 지워져 있다
     dto.acceptedAt = iso(row.accepted_at);
     dto.minCompleteAt = iso(row.min_complete_at);
     dto.completedAt = iso(row.completed_at);
     dto.helper = row.helper_id
       ? { id: Number(row.helper_id), nickname: row.hp_nickname, tier: row.hp_tier, emoji: row.hp_emoji || null }
       : null;
+    // 요청자가 도우미를 확인(수락)했는지. false 면 확인 대기 중 → 채팅/시작 불가
+    dto.helperConfirmed = row.helper_id !== null && Number(row.helper_confirmed) === 1;
   }
   return dto;
 }
@@ -95,10 +99,19 @@ async function getVisibleRow(ctx, id, loc) {
   return rows[0] || null;
 }
 
+// 내가 참여자이고 도우미가 확인된 요청에만 읽지 않은 채팅 개수(chatUnread)를 붙인다 (제3자에게는 필드 자체가 없음)
+async function withChatUnread(dtos, userId) {
+  const mine = dtos.filter((d) => d.helperConfirmed === true);
+  if (!mine.length) return dtos;
+  const counts = await chatUnread.countsFor(userId, mine.map((d) => d.id));
+  for (const d of mine) d.chatUnread = counts.get(String(d.id)) || 0;
+  return dtos;
+}
+
 async function getRequest(ctx, id, loc) {
   const row = await getVisibleRow(ctx, id, loc);
   if (!row) throw notFound();
-  return toDto(row, ctx.userId);
+  return (await withChatUnread([toDto(row, ctx.userId)], ctx.userId))[0];
 }
 
 // ---------------------------------------------------------------- 카테고리
@@ -129,7 +142,7 @@ async function resolveCategories(gender, codes) {
 
 // ---------------------------------------------------------------- 등록 / 검색
 
-async function createRequest(ctx, { categoryCode, title, description, lat, lng, expiresInMinutes }) {
+async function createRequest(ctx, { categoryCode, title, description, lat, lng, expiresInMinutes, callFavorites = false }) {
   const [cat] = await resolveCategories(ctx.gender, [categoryCode]);
   const conn = await pool.getConnection();
   let id;
@@ -163,8 +176,48 @@ async function createRequest(ctx, { categoryCode, title, description, lat, lng, 
   } finally {
     conn.release();
   }
-  notifier.background(notifier.notifyRequestCreated(id)); // 같은 그룹의 받을 자격 있는 사람들에게 알림
+  notifier.background(notifier.notifyRequestCreated(id, { callFavorites })); // 같은 그룹의 받을 자격 있는 사람들에게 알림 (callFavorites 면 단골 도우미에게 먼저)
   return getRequest(ctx, id);
+}
+
+/**
+ * 요청자: 대기 중인 내 요청 고치기 (제목/설명) + 마감 시간 늘리기.
+ * 수락한 사람이 생긴 뒤에는 내용이 바뀌면 안 되므로 대기(waiting) 중일 때만. 마감은 등록 후 최대 24시간까지만 늘어난다.
+ */
+async function updateRequest(ctx, id, { title, description, extendMinutes }) {
+  const row = await getVisibleRow(ctx, id);
+  if (!row) throw notFound();
+  if (Number(row.requester_id) !== ctx.userId) throw new HttpError(403, 'FORBIDDEN', '요청을 올린 사람만 고칠 수 있습니다.');
+  if (row.status !== 'waiting') throw new HttpError(409, 'INVALID_STATE', '대기 중인 요청만 고칠 수 있어요.');
+  const [[t]] = await pool.query('SELECT (expires_at > NOW()) AS live FROM help_requests WHERE id = ?', [id]);
+  if (Number(t.live) !== 1) throw new HttpError(409, 'INVALID_STATE', '이미 마감된 요청이에요. "다시 올리기"를 이용해 주세요.');
+
+  const sets = [];
+  const params = [];
+  if (title !== undefined) { sets.push('title = ?'); params.push(title); }
+  if (description !== undefined) { sets.push('description = ?'); params.push(description); }
+  if (extendMinutes !== undefined) {
+    sets.push('expires_at = LEAST(expires_at + INTERVAL ? MINUTE, created_at + INTERVAL 1440 MINUTE)');
+    params.push(extendMinutes);
+  }
+  if (!sets.length) throw new HttpError(400, 'VALIDATION', '고칠 내용이 없습니다.');
+  const [r] = await pool.query(`UPDATE help_requests SET ${sets.join(', ')} WHERE id = ? AND status = 'waiting'`, [...params, id]);
+  if (r.affectedRows !== 1) throw new HttpError(409, 'INVALID_STATE', '이미 처리된 요청입니다.');
+  return getRequest(ctx, id);
+}
+
+/** 요청자: 취소/마감된 내 요청을 같은 내용으로 새로 올리기 (하루 등록 한도에 포함) */
+async function repostRequest(ctx, id, { expiresInMinutes, callFavorites }) {
+  const row = await getVisibleRow(ctx, id);
+  if (!row) throw notFound();
+  if (Number(row.requester_id) !== ctx.userId) throw new HttpError(403, 'FORBIDDEN', '요청을 올린 사람만 다시 올릴 수 있습니다.');
+  const [[t]] = await pool.query('SELECT (expires_at <= NOW()) AS is_over FROM help_requests WHERE id = ?', [id]);
+  const done = row.status === 'cancelled' || row.status === 'expired' || (row.status === 'waiting' && Number(t.is_over) === 1);
+  if (!done) throw new HttpError(409, 'INVALID_STATE', '취소되었거나 마감된 요청만 다시 올릴 수 있어요.');
+  return createRequest(ctx, {
+    categoryCode: row.category_code, title: row.title, description: row.description,
+    lat: Number(row.latitude), lng: Number(row.longitude), expiresInMinutes, callFavorites,
+  });
 }
 
 const likeEscape = (s) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
@@ -189,8 +242,8 @@ async function searchRequests(ctx, opts) {
     cond.push('r.helper_id = ?');
     params.push(ctx.userId);
   }
-  if (status && scope !== 'open') {
-    cond.push('r.status = ?');
+  if (status && status.length && scope !== 'open') {
+    cond.push('r.status IN (?)');
     params.push(status);
   }
   if (categoryIds && categoryIds.length) {
@@ -219,7 +272,7 @@ async function searchRequests(ctx, opts) {
 
   const total = Number(n);
   return {
-    items: rows.map((r) => toDto(r, ctx.userId)),
+    items: await withChatUnread(rows.map((r) => toDto(r, ctx.userId)), ctx.userId),
     page,
     pageSize,
     total,
@@ -291,7 +344,7 @@ async function acceptRequest(ctx, id, loc) {
     to: 'accepted',
     actorId: ctx.userId,
     note: `수락 (거리 ${Math.round(distM)}m, 최소 ${Math.ceil(minSec / 60)}분)`,
-    set: 'helper_id = ?, accepted_at = NOW(), min_complete_at = NOW() + INTERVAL ? SECOND',
+    set: 'helper_id = ?, helper_confirmed = 0, accepted_at = NOW(), min_complete_at = NOW() + INTERVAL ? SECOND',
     setParams: [ctx.userId, minSec],
     where: 'AND expires_at > NOW() AND requester_id <> ?',
     whereParams: [ctx.userId],
@@ -300,6 +353,9 @@ async function acceptRequest(ctx, id, loc) {
       // 마감 시각이 지났지만 아직 정리 작업 전인 요청은 한도 안내보다 먼저 "마감됨" 으로 알린다
       const [[live]] = await conn.query('SELECT expires_at > NOW() AS live FROM help_requests WHERE id = ?', [id]);
       if (Number(live.live) !== 1) throw new HttpError(409, 'REQUEST_UNAVAILABLE', '이미 다른 사람이 수락했거나 마감된 요청입니다.');
+      // 요청자가 이미 거절한 사람은 같은 요청을 다시 수락할 수 없다 (다른 사람이 수락한 것과 같은 안내)
+      const [rej] = await conn.query('SELECT 1 FROM request_rejections WHERE request_id = ? AND helper_id = ?', [id, ctx.userId]);
+      if (rej.length) throw new HttpError(409, 'REQUEST_UNAVAILABLE', '이미 다른 사람이 수락했거나 마감된 요청입니다.');
       await limits.assertCanAccept(conn, ctx.userId, Number(row.requester_id));
     },
   });
@@ -317,6 +373,10 @@ async function startRequest(ctx, id) {
     note: '도움 시작',
     where: 'AND helper_id = ?',
     whereParams: [ctx.userId],
+    before: async (conn) => {
+      const [[cur]] = await conn.query('SELECT helper_confirmed FROM help_requests WHERE id = ?', [id]);
+      if (Number(cur.helper_confirmed) !== 1) throw new HttpError(409, 'NOT_CONFIRMED', '요청자가 수락을 확인한 뒤에 시작할 수 있어요.');
+    },
   });
   notifier.background(notifier.notifyUser(Number(row.requester_id), 'request_started', id));
   return getRequest(ctx, id);
@@ -331,11 +391,67 @@ async function withdrawRequest(ctx, id) {
     to: 'waiting',
     actorId: ctx.userId,
     note: '도우미가 포기하여 다시 대기',
-    set: 'helper_id = NULL, accepted_at = NULL, min_complete_at = NULL, expires_at = GREATEST(expires_at, NOW() + INTERVAL 30 MINUTE)',
+    set: 'helper_id = NULL, helper_confirmed = 0, accepted_at = NULL, min_complete_at = NULL, expires_at = GREATEST(expires_at, NOW() + INTERVAL 30 MINUTE)',
     where: 'AND helper_id = ?',
     whereParams: [ctx.userId],
   });
   notifier.background(notifier.notifyUser(Number(row.requester_id), 'request_withdrawn', id));
+  return getRequest(ctx, id);
+}
+
+// 요청자: 도우미가 수락한 것을 확인(수락). 이때부터 1:1 채팅이 열리고 도우미가 도움을 시작할 수 있다. 여러 번 눌러도 안전.
+async function confirmHelper(ctx, id) {
+  const row = await getVisibleRow(ctx, id);
+  if (!row) throw notFound();
+  if (Number(row.requester_id) !== ctx.userId) throw forbidden('요청을 올린 사람만 도우미를 확인할 수 있습니다.');
+  const conn = await pool.getConnection();
+  let changed = false;
+  try {
+    await conn.beginTransaction();
+    const [rows] = await conn.query('SELECT status, helper_id, helper_confirmed FROM help_requests WHERE id = ? FOR UPDATE', [id]);
+    if (!rows.length) throw notFound();
+    const r = rows[0];
+    if (r.status === 'accepted' && r.helper_id !== null && Number(r.helper_confirmed) === 0) {
+      await conn.query('UPDATE help_requests SET helper_confirmed = 1 WHERE id = ?', [id]); // help_logs 는 건드리지 않는다 (일일 수락 횟수 계산에 쓰임)
+      changed = true;
+    } else if (!(['accepted', 'in_progress'].includes(r.status) && r.helper_id !== null && Number(r.helper_confirmed) === 1)) {
+      throw new HttpError(409, 'NO_PENDING_HELPER', '확인할 도우미가 없습니다. 이미 취소되었거나 다시 대기 상태로 돌아간 요청이에요.');
+    }
+    await conn.commit();
+    if (changed) notifier.background(notifier.notifyUser(Number(row.helper_id), 'request_confirmed', id));
+  } catch (e) {
+    await conn.rollback().catch(() => {});
+    throw e;
+  } finally {
+    conn.release();
+  }
+  return getRequest(ctx, id);
+}
+
+// 요청자: 수락한 도우미를 거절 → 요청은 다시 대기 상태로 돌아가고(마감 최소 30분 연장), 그 도우미는 이 요청을 다시 수락할 수 없다
+async function rejectHelper(ctx, id) {
+  const row = await getVisibleRow(ctx, id);
+  if (!row) throw notFound();
+  if (Number(row.requester_id) !== ctx.userId) throw forbidden('요청을 올린 사람만 도우미를 거절할 수 있습니다.');
+  let helperId = null;
+  await transition(id, {
+    to: 'waiting',
+    actorId: ctx.userId,
+    note: '요청자가 도우미를 거절하여 다시 대기',
+    set: 'helper_id = NULL, helper_confirmed = 0, accepted_at = NULL, min_complete_at = NULL, expires_at = GREATEST(expires_at, NOW() + INTERVAL 30 MINUTE)',
+    where: 'AND requester_id = ? AND helper_confirmed = 0',
+    whereParams: [ctx.userId],
+    conflict: { code: 'NO_PENDING_HELPER', message: '거절할 수 있는 도우미가 없습니다. 이미 확인했거나 상태가 바뀐 요청이에요.' },
+    before: async (conn) => {
+      const [[cur]] = await conn.query('SELECT status, helper_id, helper_confirmed FROM help_requests WHERE id = ?', [id]);
+      if (cur.status !== 'accepted' || cur.helper_id === null || Number(cur.helper_confirmed) === 1) {
+        throw new HttpError(409, 'NO_PENDING_HELPER', '거절할 수 있는 도우미가 없습니다. 이미 확인했거나 상태가 바뀐 요청이에요.');
+      }
+      helperId = Number(cur.helper_id);
+      await conn.query('INSERT IGNORE INTO request_rejections (request_id, helper_id) VALUES (?, ?)', [id, helperId]);
+    },
+  });
+  if (helperId !== null) notifier.background(notifier.notifyUser(helperId, 'request_declined', id));
   return getRequest(ctx, id);
 }
 
@@ -371,8 +487,29 @@ async function expireOverdue() {
         [ids]
       );
     }
+    // 요청자가 제한 시간 안에 확인하지 않은 수락 → 도우미를 풀고 다시 대기로 (거절과 달리 그 도우미가 다시 수락할 수는 있다)
+    const [stale] = await conn.query(
+      "SELECT id, requester_id, helper_id FROM help_requests WHERE status = 'accepted' AND helper_confirmed = 0 AND accepted_at <= NOW() - INTERVAL ? MINUTE FOR UPDATE",
+      [config.match.confirmTimeoutMin]
+    );
+    if (stale.length) {
+      const sids = stale.map((r) => r.id);
+      await conn.query(
+        "UPDATE help_requests SET status = 'waiting', helper_id = NULL, helper_confirmed = 0, accepted_at = NULL, min_complete_at = NULL, expires_at = GREATEST(expires_at, NOW() + INTERVAL 30 MINUTE) WHERE id IN (?) AND status = 'accepted' AND helper_confirmed = 0",
+        [sids]
+      );
+      await conn.query(
+        `INSERT INTO help_logs (request_id, actor_id, from_status, to_status, note)
+         SELECT id, NULL, 'accepted', 'waiting', '요청자가 시간 안에 확인하지 않아 다시 대기' FROM help_requests WHERE id IN (?)`,
+        [sids]
+      );
+    }
     await conn.commit();
     for (const r of rows) notifier.background(notifier.notifyUser(Number(r.requester_id), 'request_expired', Number(r.id)));
+    for (const r of stale) {
+      notifier.background(notifier.notifyUser(Number(r.requester_id), 'request_confirm_timeout', Number(r.id)));
+      notifier.background(notifier.notifyUser(Number(r.helper_id), 'request_confirm_timeout_helper', Number(r.id)));
+    }
     return rows.length;
   } catch (e) {
     await conn.rollback().catch(() => {});
@@ -384,5 +521,6 @@ async function expireOverdue() {
 
 module.exports = {
   notFound, listCategories, resolveCategories, createRequest, searchRequests, getRequest,
-  acceptRequest, startRequest, withdrawRequest, cancelRequest, expireOverdue, getVisibleRow,
+  acceptRequest, confirmHelper, rejectHelper, startRequest, withdrawRequest, cancelRequest, expireOverdue, getVisibleRow,
+  VISIBLE_FROM, visibleParams, updateRequest, repostRequest,
 };

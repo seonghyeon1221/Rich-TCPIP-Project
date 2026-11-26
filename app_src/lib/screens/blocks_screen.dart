@@ -116,11 +116,11 @@ class _BlocksScreenState extends State<BlocksScreen> {
                     final b = blocks[i];
                     return Card(
                       child: ListTile(
-                        leading: const CircleAvatar(
-                          backgroundColor: AppColors.coralSoft,
-                          child: Icon(Icons.block, color: AppColors.coral),
+                        leading: CircleAvatar(
+                          backgroundColor: AppColors.accentSoft,
+                          child: Icon(Icons.block, color: AppColors.accent),
                         ),
-                        title: Text('${b['nickname'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                        title: Text('${b['nickname'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text('차단한 날 ${clockText(b['blockedAt']?.toString())}'),
                         trailing: TextButton(onPressed: () => unblock(b), child: const Text('해제')),
                       ),

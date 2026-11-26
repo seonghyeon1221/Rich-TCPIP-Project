@@ -69,16 +69,37 @@ const config = {
   auth: {
     jwtSecret: secret('JWT_SECRET', 32),
     identityPepper: secret('IDENTITY_PEPPER', 16),
+    chatKey: secret('CHAT_ENCRYPTION_KEY', 64), // 채팅 메시지 암호화 키(16진수 64자). 바꾸거나 잃어버리면 기존 대화를 읽을 수 없다
+    passwordPepper: secret('PASSWORD_PEPPER', 16), // 비밀번호 해시에 섞는 서버 비밀값 (바꾸면 기존 비밀번호가 모두 무효)
+    loginMaxFails: reqInt('LOGIN_MAX_FAILS'),       // 비밀번호 연속 실패 허용 횟수
+    loginLockMinutes: reqInt('LOGIN_LOCK_MINUTES'),  // 초과 시 잠금 시간(분)
+    maxDevices: reqInt('MAX_DEVICES_PER_USER'),      // 한 계정이 동시에 로그인할 수 있는 기기 수
+    minAge: reqInt('MIN_SIGNUP_AGE'),                // 가입 가능한 최소 만 나이
     accessTtlSec: reqInt('ACCESS_TOKEN_TTL_SEC'),
     identityTtlSec: reqInt('IDENTITY_TOKEN_TTL_SEC'), // 본인인증 후 가입까지
     refreshTtlDays: reqInt('REFRESH_TOKEN_TTL_DAYS'), // 마지막 접속 후 (슬라이딩)
     adSessionTtlSec: reqInt('AD_SESSION_TTL_SEC'),
     rateLimitPerMin: reqInt('AUTH_RATE_LIMIT_PER_MIN'),
   },
+  // 약관에 표시되는 운영자 정보 (개인정보이므로 소스에 두지 않고 .env 에서 읽음)
+  match: {
+    confirmTimeoutMin: reqInt('CONFIRM_TIMEOUT_MIN'), // 요청자가 도우미 수락을 이 시간(분) 안에 확인하지 않으면 요청이 다시 대기로 돌아감
+    chatRetentionDays: reqInt('CHAT_RETENTION_DAYS'), // 채팅 메시지 보관 기간(일). 지나면 자동 삭제
+  },
+  // 푸시 알림(FCM). 서비스 계정 키(JSON) 파일의 경로만 .env 에 둔다 (파일 자체는 저장소 밖에 보관). 비워 두면 푸시는 꺼지고 앱 안 실시간 알림만 동작
+  push: {
+    serviceAccountPath: (process.env.FCM_SERVICE_ACCOUNT_PATH || '').trim(),
+  },
+  legal: {
+    operatorName: (process.env.LEGAL_OPERATOR_NAME || '').trim(),
+    contact: (process.env.LEGAL_CONTACT || '').trim(),
+  },
   // 라우트별 호출 제한 (분당, IP 기준)
   rate: {
     strict: reqInt('RATE_LIMIT_STRICT_PER_MIN'), // 결제/신고/환전 등 민감한 호출
     normal: reqInt('RATE_LIMIT_NORMAL_PER_MIN'),
+    recover: reqInt('RECOVER_RATE_LIMIT_PER_MIN'), // 로그인(계정 복구) 시도 — 비밀번호 대입 공격 방어
+    chat: reqInt('CHAT_RATE_LIMIT_PER_MIN'), // 채팅 메시지 전송 (스팸 방지)
   },
   // 남용/부정 방지 기준값. db:init 이 DB(app_settings)에 처음 한 번 넣고, 이후엔 DB 값이 우선(운영 중 조정 가능). 값 자체는 .env 에만 둔다.
   tuning: {

@@ -1,6 +1,6 @@
 {
   "name": "rich-server",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "description": "리치(Rich) 서버 - 7단계: 등급/프리미엄/신고/차단/히든 카테고리 보강",
   "main": "src/server.js",
   "scripts": {
@@ -17,8 +17,18 @@
     "test:step7": "node scripts/test-step7.js",
     "test:step8": "node scripts/test-step8.js",
     "test:step9": "node scripts/test-step9.js",
+    "test:step10": "node scripts/test-step10.js",
+    "test:step11": "node scripts/test-step11.js",
+    "test:step12": "node scripts/test-step12.js",
+    "test:step13": "node scripts/test-step13.js",
+    "test:step14": "node scripts/test-step14.js",
+    "test:step15": "node scripts/test-step15.js",
+    "push:check": "node scripts/check-push.js",
+    "push:test": "node scripts/push-send-test.js",
     "groups:reset": "node scripts/reset-groups.js",
-    "moderate": "node scripts/moderate.js"
+    "moderate": "node scripts/moderate.js",
+    "test:step16": "node scripts/test-step16.js",
+    "demo:seed": "node scripts/seed-demo.js"
   },
   "engines": {
     "node": ">=18"
@@ -27,6 +37,7 @@
   "dependencies": {
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "firebase-admin": "^14.5.1",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.10.0",

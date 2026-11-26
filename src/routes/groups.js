@@ -4,14 +4,24 @@ const { pool } = require('../db');
 const { asyncHandler } = require('../errors');
 const { num, fail, GROUP_NAME_RE } = require('../validate');
 const { requireAuth, requireLocalNetwork } = require('../middleware/auth');
-const { getNetworkState, joinGroup, setAlias } = require('../services/groups');
+const { getNetworkState, joinGroup, setAlias, touchPresence, listMyGroups } = require('../services/groups');
+const { requireGroupMember } = require('../middleware/group');
+const { one } = require('../validate');
+const stats = require('../services/stats');
 
 const router = express.Router();
 router.use(requireAuth, requireLocalNetwork);
 
 // 현재 네트워크의 그룹 상태 조회 (member / join_available / no_group)
+// 앱은 켜져 있는 동안 주기적으로 부른다 → Wi-Fi 가 바뀌면 바로 다른 그룹(또는 가입/생성 안내)으로 전환되고, 접속 중 인원이 갱신된다
 router.post('/check', asyncHandler(async (req, res) => {
+  await touchPresence(pool, req.auth.deviceId, req.network);
   res.json(await getNetworkState(pool, req.auth.userId, req.network));
+}));
+
+// 내가 가입한 Wi-Fi 그룹 목록 (지금 연결된 그룹만 isCurrent = true)
+router.get('/mine', asyncHandler(async (req, res) => {
+  res.json({ groups: await listMyGroups(req.auth.userId, req.network) });
 }));
 
 // 그룹 가입 ("가입하시겠습니까?" 에서 예). 그룹이 없으면 새로 만든다.
@@ -42,6 +52,13 @@ router.put('/alias', asyncHandler(async (req, res) => {
     }
   }
   res.json({ group: await setAlias(req.auth.userId, req.network, name) });
+}));
+
+// 동네 랭킹: 이 그룹에서 도움을 많이 완료한 순서. ?period=week|month|all (기본 week)
+router.get('/ranking', requireGroupMember, asyncHandler(async (req, res) => {
+  const period = one(req.query, 'period') ?? 'week';
+  if (!Object.keys(stats.PERIODS).includes(period)) throw fail('period 는 week|month|all 중 하나여야 합니다.');
+  res.json(await stats.getRanking(req.ctx, period));
 }));
 
 module.exports = router;

@@ -47,9 +47,21 @@ function isRealDate(yyyymmdd) {
   return valid && y >= 1900 && dt.getTime() <= Date.now();
 }
 
+// 비밀번호: 앞뒤 공백을 자르지 않고(그대로 비교) 길이/구성만 검사한다.
+function password(obj, key = 'password', { policy = true } = {}) {
+  const v = obj[key];
+  if (typeof v !== 'string') throw fail('비밀번호를 입력해 주세요.');
+  if (v.length < 1 || v.length > 64) throw fail('비밀번호는 64자 이하여야 합니다.');
+  if (policy) {
+    if (v.length < 8) throw fail('비밀번호는 8자 이상이어야 합니다.');
+    if (!/[A-Za-z]/.test(v) || !/\d/.test(v)) throw fail('비밀번호는 영문과 숫자를 모두 포함해야 합니다.');
+  }
+  return v;
+}
+
 const NICKNAME_RE = /^[가-힣A-Za-z0-9_]{2,12}$/;
 const NAME_RE = /^[가-힣A-Za-z]{2,20}$/;
 const DEVICE_UUID_RE = /^[A-Za-z0-9-]{16,64}$/;
 const GROUP_NAME_RE = /^[가-힣A-Za-z0-9 _-]{2,30}$/;
 
-module.exports = { fail, body, str, num, one, isRealDate, NICKNAME_RE, NAME_RE, DEVICE_UUID_RE, GROUP_NAME_RE };
+module.exports = { fail, body, str, num, one, password, isRealDate, NICKNAME_RE, NAME_RE, DEVICE_UUID_RE, GROUP_NAME_RE };

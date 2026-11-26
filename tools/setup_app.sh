@@ -31,6 +31,9 @@ cp app_src/pubspec.yaml app/pubspec.yaml
 cp app_src/analysis_options.yaml app/analysis_options.yaml
 rm -rf app/lib
 cp -R app_src/lib app/lib
+# 폰트 등 앱에 넣는 파일 (pubspec.yaml 의 fonts/assets 가 이 폴더를 가리킨다)
+rm -rf app/assets
+if [ -d app_src/assets ]; then cp -R app_src/assets app/assets; fi
 
 echo "[3/4] 플랫폼 설정 패치"
 python3 tools/patch_platforms.py app

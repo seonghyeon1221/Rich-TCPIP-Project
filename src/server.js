@@ -15,6 +15,7 @@ const { createApp } = require('./app');
 const { checkDb, closePool } = require('./db');
 const { expireOverdue } = require('./services/requests');
 const { purgeOld } = require('./services/notifications');
+const chat = require('./services/chat');
 const hub = require('./realtime/hub');
 
 function lanAddresses() {
@@ -42,6 +43,15 @@ async function main() {
     console.warn('[startup] ⚠ 모의 결제 켜짐: 누구나 돈 없이 프리미엄을 활성화할 수 있습니다. 실서비스에서는 NODE_ENV=production 으로 실행하고 실제 결제를 연동하세요.');
   }
 
+  // 푸시(FCM): 키 파일이 설정돼 있으면 켜고, 없으면 꺼 둔다 (설정이 잘못됐으면 여기서 바로 알려 준다)
+  try {
+    console.log(require('./services/push').init() ? '[startup] 푸시 알림(FCM) 켜짐' : '[startup] 푸시 알림(FCM) 꺼짐 — FCM_SERVICE_ACCOUNT_PATH 가 없습니다 (앱 안 실시간 알림만 동작)');
+  } catch (e) {
+    console.error(e.message);
+    await closePool().catch(() => {});
+    process.exit(1);
+  }
+
   // 2) HTTP 서버 + WebSocket(/ws)
   const server = http.createServer(createApp());
   hub.attach(server);
@@ -57,7 +67,10 @@ async function main() {
   const sweeper = setInterval(() => {
     expireOverdue().catch((e) => console.error('[sweeper]', e.message));
     ticks += 1;
-    if (ticks % 60 === 0) purgeOld(14).catch((e) => console.error('[purge]', e.message)); // 1시간마다 14일 지난 알림 삭제
+    if (ticks % 60 === 0) {
+      purgeOld(14).catch((e) => console.error('[purge]', e.message)); // 1시간마다 14일 지난 알림 삭제
+      chat.purgeOld(config.match.chatRetentionDays).catch((e) => console.error('[purge-chat]', e.message)); // 보관 기간이 지난 채팅 삭제
+    }
   }, 60_000);
   sweeper.unref();
 

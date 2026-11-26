@@ -112,7 +112,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(4, 8, 4, 12),
                 child: Text(
                   '같은 Wi-Fi 에서 새 도움 요청이 올라왔을 때, 켜 둔 카테고리의 알림만 받아요.',
@@ -124,7 +124,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                 child: Column(
                   children: [
                     SwitchListTile(
-                      title: const Text('전체', style: TextStyle(fontWeight: FontWeight.w800)),
+                      title: const Text('전체', style: TextStyle(fontWeight: FontWeight.w700)),
                       value: allOn,
                       onChanged: busy ? null : setAll,
                     ),

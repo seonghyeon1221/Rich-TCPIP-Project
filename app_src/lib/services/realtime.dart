@@ -13,7 +13,7 @@ import 'store.dart';
 ///  - 연결되면 첫 메시지로 액세스 토큰을 보내 인증한다 (토큰을 주소에 싣지 않음).
 ///  - 끊기면 점점 길게 기다리며 다시 연결하고, 토큰 만료로 끊기면 새 토큰으로 연결한다.
 ///  - 알림이 오면 events 로 내보내고 안 읽은 개수(unread)를 올린다.
-/// 앱을 꺼 둔 동안의 알림은 /notifications 목록으로 확인한다 (OS 푸시는 별도 단계).
+/// 앱을 꺼 둔 동안의 알림은 OS 푸시(services/push.dart)로 알려 주고, 앱을 열면 /notifications 목록으로 확인할 수 있다.
 class Realtime extends ChangeNotifier {
   Realtime._();
   static final Realtime i = Realtime._();
@@ -21,7 +21,17 @@ class Realtime extends ChangeNotifier {
   final StreamController<Map<String, dynamic>> _events = StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get events => _events.stream;
 
+  /// 1:1 채팅 메시지 (상대가 보낸 것). { requestId, message:{...} }
+  final StreamController<Map<String, dynamic>> _chat = StreamController<Map<String, dynamic>>.broadcast();
+  Stream<Map<String, dynamic>> get chatEvents => _chat.stream;
+
   int unread = 0;
+
+  /// 읽지 않은 1:1 채팅 메시지 개수 (내 활동 탭 배지용). 서버가 센 값을 쓰고, 실시간 메시지가 오면 하나씩 올린다.
+  int chatUnread = 0;
+
+  /// 지금 화면에 열려 있는 채팅방의 요청 id (그 방의 새 메시지는 읽지 않음으로 세지 않는다)
+  int? openChatRequestId;
   bool connected = false;
 
   bool _running = false;
@@ -40,6 +50,7 @@ class Realtime extends ChangeNotifier {
     _attempt = 0;
     _needFreshToken = false;
     refreshUnread();
+    refreshChatUnread();
     _connect();
   }
 
@@ -48,6 +59,8 @@ class Realtime extends ChangeNotifier {
     _gen++;
     _teardown();
     unread = 0;
+    chatUnread = 0;
+    openChatRequestId = null;
     connected = false;
     notifyListeners();
   }
@@ -56,6 +69,7 @@ class Realtime extends ChangeNotifier {
   void resume() {
     if (!_running) return;
     refreshUnread();
+    refreshChatUnread();
     if (!connected && _ch == null) {
       _retry?.cancel();
       _attempt = 0;
@@ -67,6 +81,22 @@ class Realtime extends ChangeNotifier {
     if (unread == n) return;
     unread = n;
     notifyListeners();
+  }
+
+  void setChatUnread(int n) {
+    if (chatUnread == n) return;
+    chatUnread = n;
+    notifyListeners();
+  }
+
+  Future<void> refreshChatUnread() async {
+    try {
+      final res = await Api.i.call('GET', '/requests/chat-unread');
+      final n = res['total'];
+      if (_running && n is num) setChatUnread(n.toInt());
+    } on ApiException {
+      // 다음 기회에 다시 확인
+    }
   }
 
   Future<void> refreshUnread() async {
@@ -155,6 +185,7 @@ class Realtime extends ChangeNotifier {
         });
         notifyListeners();
         refreshUnread(); // 끊겨 있던 동안 놓친 알림 개수 반영
+        refreshChatUnread();
         break;
       case 'notification':
         final n = asMap(msg['notification']);
@@ -162,6 +193,16 @@ class Realtime extends ChangeNotifier {
         unread += 1;
         notifyListeners();
         _events.add(n);
+        break;
+      case 'chat':
+        if (msg['message'] is Map) {
+          // 그 방을 보고 있지 않으면 읽지 않은 메시지로 센다
+          if ((msg['requestId'] as num?)?.toInt() != openChatRequestId) {
+            chatUnread += 1;
+            notifyListeners();
+          }
+          _chat.add(msg);
+        }
         break;
       default:
         break; // pong, error(곧 close 가 따라옴)

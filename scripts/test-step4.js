@@ -17,6 +17,8 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 const HID = process.env.HIDDEN_CATEGORY_CODE; // .env 에서 읽음 (코드에 값을 두지 않는다)
 const HIDN = process.env.HIDDEN_CATEGORY_NAME;
 if (!HID || !HIDN || process.env.HIDDEN_CATEGORY_GENDER !== 'F') { console.error('테스트는 .env 의 HIDDEN_CATEGORY_CODE/NAME 과 HIDDEN_CATEGORY_GENDER=F 를 가정합니다.'); process.exit(1); }
+const PW = 'Test1234pw';
+const CONSENTS = (() => { const V = require('../src/legal/documents').VERSION; return { terms: V, privacy: V, location: V, age14: true, marketing: false }; })(); // 약관 동의(현재 버전) // 테스트 계정 공통 비밀번호
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3000';
 const WS_URL = BASE.replace(/^http/, 'ws') + '/ws';
 const WITH_SWEEPER = process.argv.includes('--sweeper');
@@ -64,7 +66,7 @@ async function signup(gender, label) {
     nickname: label + rnd(3), deviceUuid: 'dev-' + rnd(12),
   };
   const v = await api('POST', '/auth/verify-identity', { json: u });
-  const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: u.nickname, deviceUuid: u.deviceUuid } });
+  const r = await api('POST', '/auth/register', { json: { verificationToken: v.data.verificationToken, nickname: u.nickname, password: PW, consents: CONSENTS, deviceUuid: u.deviceUuid } });
   if (r.status !== 201) throw new Error(`가입 실패(${label}): ${dump(r)}`);
   const [[d]] = await pool.query('SELECT id FROM devices WHERE user_id = ? AND device_uuid = ?', [r.data.user.id, u.deviceUuid]);
   return { id: r.data.user.id, token: r.data.accessToken, nickname: u.nickname, deviceId: Number(d.id), label };
@@ -298,6 +300,7 @@ async function main() {
     check('수락 → 요청자 A 에게 request_accepted (도우미 닉네임 포함)', !!acc && acc.notification.body.includes(B.nickname), acc);
     await sleep(400);
     check('제3자(C, E)에게는 상태 알림 없음', notes(ws.C, 'request_accepted').length === 0 && notes(ws.E, 'request_accepted').length === 0);
+    await api('POST', `/requests/${a1.id}/confirm`, { token: A.token, json: {} });
     await api('POST', `/requests/${a1.id}/start`, { token: B.token, json: {} });
     check('시작 → A 에게 request_started', !!(await waitFor(ws.A, (m) => m.type === 'notification' && m.notification.type === 'request_started')));
     await api('POST', `/requests/${a1.id}/withdraw`, { token: B.token, json: {} });

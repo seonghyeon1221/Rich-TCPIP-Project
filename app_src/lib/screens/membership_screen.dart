@@ -91,7 +91,7 @@ class _MembershipScreenState extends State<MembershipScreen> {
           onRefresh: load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xxxl),
             children: [
               Card(
                 child: Padding(
@@ -99,7 +99,7 @@ class _MembershipScreenState extends State<MembershipScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(active ? '프리미엄 등급' : '${tier['name'] ?? ''} 등급', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
+                      Text(active ? '프리미엄 등급' : '${tier['name'] ?? ''} 등급', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
                       Text('누적 도움 $total회'),
                       const SizedBox(height: 12),
@@ -108,8 +108,8 @@ class _MembershipScreenState extends State<MembershipScreen> {
                           borderRadius: BorderRadius.circular(999),
                           child: LinearProgressIndicator(
                             value: minNext == 0 ? 1 : (total / minNext).clamp(0, 1).toDouble(),
-                            minHeight: 10,
-                            backgroundColor: AppColors.coralSoft,
+                            minHeight: 6,
+                            backgroundColor: AppColors.card2,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -117,10 +117,10 @@ class _MembershipScreenState extends State<MembershipScreen> {
                           active
                               ? '활동 등급 기준 · ${tier['name']} → ${next['name']} 까지 ${next['remaining'] ?? 0}회 남았어요 (프리미엄이 끝나면 적용돼요)'
                               : '${next['name']} 등급까지 ${next['remaining'] ?? 0}회 남았어요',
-                          style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                          style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
                         ),
                       ] else
-                        const Text('가장 높은 등급이에요!', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+                        Text('가장 높은 등급이에요!', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
                       const SizedBox(height: 12),
                       Text(limit == null ? '하루 도움 요청: 제한 없음 (프리미엄)' : '하루 도움 요청: 최대 $limit건'),
                     ],
@@ -129,7 +129,7 @@ class _MembershipScreenState extends State<MembershipScreen> {
               ),
               Card(
                 child: ListTile(
-                  leading: Icon(Icons.workspace_premium, color: active ? AppColors.honey : null),
+                  leading: Icon(Icons.workspace_premium, color: active ? AppColors.gold : null),
                   title: Text(active ? '프리미엄 이용 중' : '프리미엄'),
                   subtitle: Text(active
                       ? '${clockText(premium['until']?.toString())} 까지'
@@ -142,23 +142,23 @@ class _MembershipScreenState extends State<MembershipScreen> {
               for (final t in tiers)
                 Card(
                   // 프리미엄이면 가장 높은 "프리미엄 등급"이 현재 등급이다 (아래 항목에 표시)
-                  color: !active && t['current'] == true ? AppColors.coralSoft : null,
+                  color: !active && t['current'] == true ? AppColors.accentSoft : null,
                   child: ListTile(
                     leading: Icon(!active && t['current'] == true ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-                    title: Text('${t['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    title: Text('${t['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text('누적 도움 ${t['minHelpCount']}회 이상  ·  하루 요청 ${t['dailyRequestLimit']}건'),
                   ),
                 ),
               Card(
-                color: active ? AppColors.coralSoft : null,
+                color: active ? AppColors.accentSoft : null,
                 child: ListTile(
-                  leading: Icon(active ? Icons.radio_button_checked : Icons.workspace_premium, color: active ? null : AppColors.honey),
-                  title: const Text('프리미엄', style: TextStyle(fontWeight: FontWeight.w800)),
+                  leading: Icon(active ? Icons.radio_button_checked : Icons.workspace_premium, color: active ? null : AppColors.gold),
+                  title: const Text('프리미엄', style: TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: const Text('유료 · 하루 요청 제한 없음 · 움직이는 이모티콘'),
                 ),
               ),
               const SizedBox(height: 8),
-              const Text('일반 등급은 도움을 완료할 때마다 자동으로 올라가요. 프리미엄은 그보다 위의 유료 등급이에요.', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+              Text('일반 등급은 도움을 완료할 때마다 자동으로 올라가요. 프리미엄은 그보다 위의 유료 등급이에요.', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
             ],
           ),
         );

@@ -17,14 +17,30 @@ const Map<String, String> statusLabels = {
 Color statusColor(BuildContext context, String status) {
   switch (status) {
     case 'waiting':
-      return AppColors.coral;
+      return AppColors.accent;
     case 'accepted':
+      return AppColors.gold;
     case 'in_progress':
-      return const Color(0xFFB7791F); // 진한 꿀색
+      return AppColors.live;
     case 'completed':
-      return AppColors.sage;
+      return AppColors.ok;
     default:
       return AppColors.inkSoft;
+  }
+}
+
+Color statusBackground(String status) {
+  switch (status) {
+    case 'waiting':
+      return AppColors.accentSoft;
+    case 'accepted':
+      return AppColors.goldSoft;
+    case 'in_progress':
+      return AppColors.liveSoft;
+    case 'completed':
+      return AppColors.okSoft;
+    default:
+      return AppColors.card2;
   }
 }
 
@@ -61,14 +77,11 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = statusColor(context, status);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(statusLabels[status] ?? status, style: TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w800)),
+    return StatePill(
+      statusLabels[status] ?? status,
+      color: statusColor(context, status),
+      background: statusBackground(status),
+      dot: status == 'in_progress', // 진행 중에는 빨간 점 (LIVE 느낌)
     );
   }
 }
@@ -86,10 +99,11 @@ String fmtNum(int n) {
 }
 
 class RequestTile extends StatelessWidget {
-  const RequestTile({super.key, required this.item, required this.onTap});
+  const RequestTile({super.key, required this.item, required this.onTap, this.selected = false});
 
   final Map<String, dynamic> item;
   final VoidCallback onTap;
+  final bool selected; // 넓은 화면에서 오른쪽에 열려 있는 요청 표시
 
   @override
   Widget build(BuildContext context) {
@@ -101,43 +115,65 @@ class RequestTile extends StatelessWidget {
       if (dist.isNotEmpty) dist,
       if (status == 'waiting') remainingText(item['expiresAt']?.toString()),
     ].where((e) => e.isNotEmpty).join('  ·  ');
+    final unread = ((item['chatUnread'] as num?) ?? 0).toInt();
 
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(kRadius),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Pill('${cat['name'] ?? ''}'),
-                  const Spacer(),
-                  StatusChip(status: status),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text('${item['title'] ?? ''}', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(children: [
-                        ...nameSpans(rq, emojiSize: 13),
-                        if (rest.isNotEmpty) TextSpan(text: '  ·  $rest'),
-                      ]),
-                      style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+    return RaisedCard(
+      selected: selected,
+      onTap: onTap,
+      padding: const EdgeInsets.all(Gap.xl),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Pill('${cat['name'] ?? ''}', color: AppColors.inkSoft, background: AppColors.card2),
+                    const SizedBox(width: 6),
+                    StatusChip(status: status),
+                    if (unread > 0) ...[
+                      const SizedBox(width: 6),
+                      Pill('채팅 $unread', color: AppColors.live, background: AppColors.liveSoft),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: Gap.md),
+                Text(
+                  '${item['title'] ?? ''}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600, height: 1.35, letterSpacing: -0.3),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Avatar(name: '${rq['nickname'] ?? ''}', size: 20),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(children: [
+                          ...nameSpans(rq, emojiSize: 13),
+                          if (rest.isNotEmpty) TextSpan(text: '  ·  $rest'),
+                        ]),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft),
+                      ),
                     ),
-                  ),
-                  Pill('+${item['rewardPoints'] ?? 0}P', color: const Color(0xFF8A5A00), background: AppColors.honeySoft),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: Gap.md),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text('+${item['rewardPoints'] ?? 0}P',
+                style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w700, color: AppColors.gold, letterSpacing: -0.2)),
+          ),
+        ],
       ),
     );
   }

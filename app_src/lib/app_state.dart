@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'services/api.dart';
 import 'services/location.dart';
+import 'services/push.dart';
 
 enum Phase { loading, signedOut, needGroup, ready, error }
 
@@ -16,6 +19,26 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic> me = {};
 
   bool _busy = false;
+
+  /// Wi-Fi 가 바뀌어 다른(이미 가입한) 그룹으로 넘어갔을 때 그 그룹 이름. 화면이 듣고 안내를 띄운다.
+  final ValueNotifier<String?> groupSwitched = ValueNotifier<String?>(null);
+
+  /// 리치의 그룹은 Wi-Fi 하나에 하나. 앱이 켜져 있는 동안 이 간격으로 지금 연결된 네트워크를 다시 확인한다.
+  static const Duration networkCheckInterval = Duration(seconds: 20);
+  Timer? _netTimer;
+
+  /// 지금 연결된 Wi-Fi 그룹 (member 일 때만 값이 있다)
+  Map<String, dynamic> get group => asMap(network['group']);
+  int? get groupId => (group['id'] as num?)?.toInt();
+
+  void _startNetworkWatch() {
+    _netTimer ??= Timer.periodic(networkCheckInterval, (_) => recheckNetwork());
+  }
+
+  void _stopNetworkWatch() {
+    _netTimer?.cancel();
+    _netTimer = null;
+  }
 
   void _set(Phase p, {String? msg}) {
     phase = p;
@@ -48,8 +71,13 @@ class AppState extends ChangeNotifier {
     _applyNetwork();
   }
 
-  void _applyNetwork() {
+  void _applyNetwork({int? previousGroupId}) {
+    _startNetworkWatch();
     if (network['state'] == 'member') {
+      final now = groupId;
+      if (previousGroupId != null && now != null && now != previousGroupId) {
+        groupSwitched.value = '${group['name'] ?? ''}';
+      }
       _set(Phase.ready);
       loadMe();
     } else {
@@ -58,6 +86,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _handleError(ApiException e) {
+    if (e.code != 'NETWORK_UNKNOWN') _stopNetworkWatch();
     if (e.code == 'INVALID_REFRESH' || e.code == 'REFRESH_EXPIRED') {
       _set(Phase.signedOut, msg: e.message);
     } else {
@@ -116,13 +145,25 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// 앱으로 돌아왔을 때(Wi-Fi 가 바뀌었을 수 있음) 현재 네트워크의 그룹 상태를 다시 확인
+  /// 지금 연결된 네트워크의 그룹 상태를 다시 확인 (앱으로 돌아올 때 + 켜져 있는 동안 주기적으로).
+  ///  - 같은 그룹이면 접속 중 인원만 갱신
+  ///  - 이미 가입한 다른 Wi-Fi 그룹이면 그 그룹으로 전환 (groupSwitched 로 알림)
+  ///  - 처음 보는 Wi-Fi 면 가입/생성 화면으로
+  ///  - Wi-Fi 가 아니면(서버와 다른 네트워크) 안내 화면으로, 다시 연결되면 자동으로 돌아온다
   Future<void> recheckNetwork() async {
-    if (_busy || (phase != Phase.ready && phase != Phase.needGroup)) return;
+    if (_busy || (phase != Phase.ready && phase != Phase.needGroup && !(phase == Phase.error && _netTimer != null))) return;
     _busy = true;
+    final before = groupId;
+    final beforeState = network['state'];
     try {
-      network = await Api.i.call('POST', '/groups/check');
-      _applyNetwork();
+      final next = await Api.i.call('POST', '/groups/check');
+      final sameGroup = next['state'] == 'member' && beforeState == 'member' && (asMap(next['group'])['id'] as num?)?.toInt() == before;
+      network = next;
+      if (sameGroup && phase == Phase.ready) {
+        notifyListeners(); // 접속 중 인원 등만 바뀜 (화면 전환 없음)
+      } else {
+        _applyNetwork(previousGroupId: before);
+      }
     } on ApiException catch (e) {
       if (e.status == 401 || e.status == 403) _handleError(e);
     } finally {
@@ -130,8 +171,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// 탈퇴 직후: 서버가 이미 이 기기의 로그인을 지웠으므로 서버 호출 없이 이 기기의 로그인 정보만 지운다
+  Future<void> forgetSession() async {
+    Push.i.reset();
+    await Api.i.clear();
+    _stopNetworkWatch();
+    user = {};
+    network = {};
+    me = {};
+    _set(Phase.signedOut);
+  }
+
   Future<void> logout() async {
+    await Push.i.disable(); // 이 기기로 푸시가 더 오지 않게 (로그아웃 전에 서버에 알려야 해서 먼저)
     await Api.i.logout();
+    _stopNetworkWatch();
     user = {};
     network = {};
     me = {};
