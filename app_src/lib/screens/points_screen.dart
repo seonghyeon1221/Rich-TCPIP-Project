@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../services/api.dart';
+import '../services/realtime.dart';
 import '../theme.dart';
 import '../widgets/request_widgets.dart';
 import '../widgets/ui.dart';
@@ -106,7 +107,28 @@ class _PointsScreenState extends State<PointsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  bool get isPremium => asMap(widget.state.me['premium'])['active'] == true;
+  bool claiming = false;
+
+  /// 프리미엄: 광고 없이 바로 오늘의 보너스 받기
+  Future<void> claimPremiumBonus() async {
+    if (claiming) return;
+    setState(() => claiming = true);
+    try {
+      final res = await Api.i.call('POST', '/ads/premium-bonus');
+      final bonus = (asMap(res['ad'])['bonusPoints'] as num?)?.toInt() ?? 0;
+      toast('+$bonus 포인트를 받았어요! (프리미엄은 광고 없이)');
+      Realtime.i.accountChanged(); // 홈·내 정보의 포인트도 바로
+    } on ApiException catch (e) {
+      toast(e.message);
+    } finally {
+      if (mounted) setState(() => claiming = false);
+    }
+    await load();
+  }
+
   Future<void> watchAd() async {
+    if (isPremium) return claimPremiumBonus(); // 프리미엄은 광고를 보지 않는다
     final ad = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute<Map<String, dynamic>>(builder: (_) => const MockAdScreen(placement: 'reward_bonus')),
     );
@@ -175,9 +197,13 @@ class _PointsScreenState extends State<PointsScreen> {
                         children: [
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed: bonusLeft > 0 ? watchAd : null,
-                              icon: const Icon(Icons.smart_display_outlined, size: 18),
-                              label: Text(bonusLeft > 0 ? '광고 보고 +${ab['pointsPerView'] ?? 0}P' : '오늘 보너스 끝'),
+                              onPressed: bonusLeft > 0 && !claiming ? watchAd : null,
+                              icon: Icon(isPremium ? Icons.card_giftcard_rounded : Icons.smart_display_outlined, size: 18),
+                              label: Text(bonusLeft <= 0
+                                  ? '오늘 보너스 끝'
+                                  : isPremium
+                                      ? '보너스 받기 +${ab['pointsPerView'] ?? 0}P' // 프리미엄: 광고 없이
+                                      : '광고 보고 +${ab['pointsPerView'] ?? 0}P'),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -191,7 +217,8 @@ class _PointsScreenState extends State<PointsScreen> {
                       ),
                       if (bonusLeft > 0) ...[
                         const SizedBox(height: 6),
-                        Text('오늘 광고 보너스 $bonusLeft회 남음', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+                        Text(isPremium ? '오늘 보너스 $bonusLeft회 남음 · 프리미엄은 광고 없이 받아요' : '오늘 광고 보너스 $bonusLeft회 남음',
+                            style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
                       ],
                     ],
                   ),

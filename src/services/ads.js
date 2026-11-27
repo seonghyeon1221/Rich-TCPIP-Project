@@ -83,4 +83,35 @@ async function completeAd(userId, sessionToken) {
   }
 }
 
-module.exports = { PLACEMENTS, startAd, completeAd };
+/**
+ * 프리미엄: 광고 없이 오늘의 보너스 받기. 하루 횟수(ad_bonus_daily_limit)와 1회 포인트(ad_bonus_points)는 광고 보너스와 같다.
+ * 같은 하루 한도를 쓰도록 ad_logs 에 reward_bonus 로 남기되, 광고를 보지 않았으므로 수익은 0원·세션 없음.
+ */
+async function premiumBonus(userId) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await points.lockUser(conn, userId);
+    if (!(await points.isPremium(conn, userId))) {
+      throw new HttpError(403, 'PREMIUM_REQUIRED', '광고 없이 보너스를 받는 건 프리미엄 혜택이에요. 광고를 보고 받아 주세요.');
+    }
+    const limit = await getNumber('ad_bonus_daily_limit', undefined, conn);
+    const used = await points.adBonusUsedToday(conn, userId);
+    if (used >= limit) {
+      throw new HttpError(403, 'DAILY_AD_LIMIT', `오늘 보너스(${limit}회)를 모두 받았습니다. 내일 0시에 초기화됩니다.`, { limit, used });
+    }
+    const bonus = await getNumber('ad_bonus_points', 30, conn);
+    const [ins] = await conn.query("INSERT INTO ad_logs (user_id, placement, revenue_won, session_id) VALUES (?, 'reward_bonus', 0, NULL)", [userId]);
+    await conn.query("INSERT INTO point_ledger (user_id, delta, reason) VALUES (?, ?, 'ad_bonus')", [userId, bonus]);
+    const balance = await points.getBalance(conn, userId);
+    await conn.commit();
+    return { id: Number(ins.insertId), placement: 'reward_bonus', bonusPoints: bonus, balance, premium: true };
+  } catch (e) {
+    await conn.rollback().catch(() => {});
+    throw e;
+  } finally {
+    conn.release();
+  }
+}
+
+module.exports = { PLACEMENTS, startAd, completeAd, premiumBonus };

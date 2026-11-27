@@ -30,6 +30,11 @@ router.post('/ads/start', requireAuth, rateLimit({ max: config.rate.normal }), a
   res.status(201).json({ ad: await ads.startAd(req.auth.userId, placement) });
 }));
 
+// 프리미엄: 광고 없이 오늘의 보너스 받기 (하루 한도는 광고 보너스와 같다)
+router.post('/ads/premium-bonus', requireAuth, rateLimit({ max: config.rate.normal }), asyncHandler(async (req, res) => {
+  res.status(201).json({ ad: await ads.premiumBonus(req.auth.userId) });
+}));
+
 router.post('/ads/complete', requireAuth, rateLimit({ max: config.rate.normal }), asyncHandler(async (req, res) => {
   const sessionId = str(body(req), 'sessionId', { min: 10, max: 2048, label: 'sessionId' });
   res.json({ ad: await ads.completeAd(req.auth.userId, sessionId) });

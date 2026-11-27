@@ -38,8 +38,14 @@ if [ -d app_src/assets ]; then cp -R app_src/assets app/assets; fi
 echo "[3/4] 플랫폼 설정 패치"
 python3 tools/patch_platforms.py app
 
-echo "[4/4] 패키지 설치 + 분석"
-(cd app && flutter pub get && flutter analyze)
+# 앱 아이콘: tools/icon/platform 의 PNG 를 iOS / Android(적응형 포함) / 웹 폴더에 덮어쓴다 (없는 플랫폼은 건너뜀)
+for p in ios android web; do
+  if [ -d "app/$p" ] && [ -d "tools/icon/platform/$p" ]; then cp -R "tools/icon/platform/$p/." "app/$p/"; fi
+done
+echo "      앱 아이콘 적용"
+
+echo "[4/4] 패키지 설치 + 앱 아이콘 + 분석"
+(cd app && flutter pub get && dart run flutter_launcher_icons && flutter analyze)
 
 echo
 echo "완료. 실행: cd app && flutter run   (시뮬레이터/기기 선택)"

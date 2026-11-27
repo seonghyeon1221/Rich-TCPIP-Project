@@ -1,4 +1,6 @@
 'use strict';
+// 프로필 사진 주소 (profile.js 를 직접 부르면 순환 참조가 생겨 같은 규칙을 여기서 계산)
+const avatarUrl = (f) => (f && /^[0-9a-f]{32}\.(jpg|png|webp)$/.test(f) ? `/avatars/${f}` : null);
 const { pool } = require('../db');
 const { HttpError } = require('../errors');
 const { iso } = require('../utils/time');
@@ -41,9 +43,9 @@ const SELECT_COLS = `
          c.code AS category_code, c.name AS category_name,
          rq.nickname AS rq_nickname, rq.tier_code AS rq_tier,
          (rq.status = 'banned' OR (rq.status = 'suspended' AND (rq.suspended_until IS NULL OR rq.suspended_until > NOW()))) AS rq_restricted,
-         IF(rq.premium_until IS NOT NULL AND rq.premium_until > NOW(), rq.emoji, NULL) AS rq_emoji,
+         IF(rq.premium_until IS NOT NULL AND rq.premium_until > NOW(), rq.emoji, NULL) AS rq_emoji, rq.avatar AS rq_avatar,
          hp.nickname AS hp_nickname, hp.tier_code AS hp_tier,
-         IF(hp.premium_until IS NOT NULL AND hp.premium_until > NOW(), hp.emoji, NULL) AS hp_emoji`;
+         IF(hp.premium_until IS NOT NULL AND hp.premium_until > NOW(), hp.emoji, NULL) AS hp_emoji, hp.avatar AS hp_avatar`;
 const DIST_COL = `,
          ST_Distance_Sphere(POINT(r.longitude, r.latitude), POINT(?, ?)) AS distance_m`;
 
@@ -67,6 +69,7 @@ function toDto(row, viewerId) {
       nickname: row.rq_nickname,
       tier: row.rq_tier,
       emoji: row.rq_emoji || null,
+      avatarUrl: avatarUrl(row.rq_avatar),
     },
     isMine: isRequester,
     isHelping: isHelper,
@@ -83,7 +86,7 @@ function toDto(row, viewerId) {
     dto.minCompleteAt = iso(row.min_complete_at);
     dto.completedAt = iso(row.completed_at);
     dto.helper = row.helper_id
-      ? { id: Number(row.helper_id), nickname: row.hp_nickname, tier: row.hp_tier, emoji: row.hp_emoji || null }
+      ? { id: Number(row.helper_id), nickname: row.hp_nickname, tier: row.hp_tier, emoji: row.hp_emoji || null, avatarUrl: avatarUrl(row.hp_avatar) }
       : null;
     // 요청자가 도우미를 확인(수락)했는지. false 면 확인 대기 중 → 채팅/시작 불가
     dto.helperConfirmed = row.helper_id !== null && Number(row.helper_confirmed) === 1;

@@ -272,6 +272,18 @@ async function main() {
     const [[cEx]] = await pool.query('SELECT ad_log_id FROM exchanges WHERE user_id = ? ORDER BY id DESC LIMIT 1', [C.id]);
     check('프리미엄 환전에는 광고 기록이 연결되지 않음 (ad_log_id NULL)', cEx && cEx.ad_log_id === null, cEx);
 
+    // 프리미엄은 광고 없이 포인트 보너스 (하루 한도는 같다)
+    r = await api('POST', '/ads/premium-bonus', { token: B.token, json: {} });
+    check('일반 회원은 광고 없는 보너스 불가 → 403 PREMIUM_REQUIRED', r.status === 403 && errCode(r) === 'PREMIUM_REQUIRED', r.data);
+    const cBefore = await bal(C);
+    const cUsed = await ledgerCount(C.id, 'ad_bonus'); // 위의 실제 광고 흐름에서 1번 받음
+    const claims = [];
+    for (let i = 0; i < LIMIT + 1; i += 1) claims.push(await api('POST', '/ads/premium-bonus', { token: C.token, json: {} }));
+    const okClaims = claims.filter((x) => x.status === 201);
+    check(`★ 프리미엄은 광고 없이 보너스 → 201 +${BONUS}P (남은 ${LIMIT - cUsed}회)`, okClaims.length === LIMIT - cUsed && okClaims.every((x) => x.data.ad.bonusPoints === BONUS), claims.map((x) => x.status));
+    check('하루 한도를 넘으면 → 403 DAILY_AD_LIMIT', claims[claims.length - 1].status === 403 && errCode(claims[claims.length - 1]) === 'DAILY_AD_LIMIT', claims[claims.length - 1].data);
+    check('포인트는 받은 횟수만큼만', (await bal(C)) === cBefore + okClaims.length * BONUS, await bal(C));
+
     section('4. 운영자 처리 (npm run exchanges) — 승인 / 지급 / 거절·환불');
     const run = (...args) => {
       try {

@@ -219,7 +219,7 @@ const PERIODS = {
 async function getRanking(ctx, period) {
   const periodSql = PERIODS[period];
   const [rows] = await pool.query(
-    `SELECT u.id, u.nickname, u.tier_code, u.hide_from_ranking,
+    `SELECT u.id, u.nickname, u.tier_code, u.hide_from_ranking, u.avatar,
             IF(u.premium_until IS NOT NULL AND u.premium_until > NOW(), u.emoji, NULL) AS emoji,
             COUNT(r.id) AS n
        FROM group_members m
@@ -230,7 +230,7 @@ async function getRanking(ctx, period) {
         AND NOT EXISTS (
           SELECT 1 FROM blocks b
            WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))
-      GROUP BY u.id, u.nickname, u.tier_code, u.hide_from_ranking, emoji
+      GROUP BY u.id, u.nickname, u.tier_code, u.hide_from_ranking, u.avatar, emoji
       ORDER BY n DESC, u.id ASC`,
     [ctx.gender, ctx.groupId, ctx.userId, ctx.userId]
   );
@@ -251,7 +251,7 @@ async function getRanking(ctx, period) {
     const rank = n === prevCount ? prevRank : idx + 1;
     prevCount = n;
     prevRank = rank;
-    list.push({ rank, nickname: r.nickname, emoji: r.emoji || null, tier: r.tier_code, count: n, isMe: Number(r.id) === ctx.userId });
+    list.push({ rank, nickname: r.nickname, emoji: r.emoji || null, avatarUrl: require('./profile').avatarUrl(r.avatar), tier: r.tier_code, count: n, isMe: Number(r.id) === ctx.userId });
   });
 
   let myRank = null;
@@ -274,7 +274,7 @@ async function getRanking(ctx, period) {
  */
 async function getMemberProfile(ctx, nickname) {
   const [rows] = await pool.query(
-    `SELECT u.id, u.nickname, t.name AS tier_name,
+    `SELECT u.id, u.nickname, t.name AS tier_name, u.avatar,
             (u.premium_until IS NOT NULL AND u.premium_until > NOW()) AS premium,
             IF(u.premium_until IS NOT NULL AND u.premium_until > NOW(), u.emoji, NULL) AS emoji
        FROM users u
@@ -295,6 +295,7 @@ async function getMemberProfile(ctx, nickname) {
     nickname: u.nickname,
     tier: Number(u.premium) === 1 ? '프리미엄' : u.tier_name || null,
     emoji: u.emoji || null,
+    avatarUrl: require('./profile').avatarUrl(u.avatar),
     isMe: userId === ctx.userId,
     stats: publicStats(s),
     badges,

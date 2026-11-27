@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="coin" cx="0.35" cy="0.3" r="0.85">
+      <stop offset="0" stop-color="#FFE7A8"/>
+      <stop offset="0.55" stop-color="#F7BC45"/>
+      <stop offset="1" stop-color="#DB951C"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(512 512) scale(0.608) translate(-605 -470)">
+    <g fill="none" stroke="#263754" stroke-width="84" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M152 362 V578 M152 362 H247 a72 72 0 0 1 0 144 H152 M237 506 L332 578"/>
+      <path d="M462 486 V578"/>
+      <path d="M776.4 393.6 A108 108 0 1 0 776.4 546.4"/>
+      <path d="M878 362 V578 M1058 362 V578 M878 470 H1058"/>
+    </g>
+    <circle cx="462" cy="372" r="58" fill="url(#coin)"/>
+  </g>
+</svg>

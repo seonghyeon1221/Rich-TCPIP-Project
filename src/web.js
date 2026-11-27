@@ -22,6 +22,7 @@ const config = require('./config');
  *  - 'wasm-unsafe-eval': Flutter 웹 엔진(CanvasKit)이 WebAssembly 를 쓴다.
  *  - fonts.gstatic.com: Flutter 가 이모티콘 등 앱에 없는 글자의 폰트를 받아 온다.
  *  - cdn.jsdelivr.net: QR 스캔(mobile_scanner)이 웹에서 스캔 라이브러리를 받아 온다.
+ *  - connect-src blob:: 웹에서 고른 사진(프로필 사진)은 브라우저 안의 blob: 주소로 만들어지고, 앱이 그 주소를 읽어 서버로 올린다.
  */
 const helmetOptions = {
   hsts: false,
@@ -33,7 +34,7 @@ const helmetOptions = {
       'style-src': ["'self'", "'unsafe-inline'"],
       'img-src': ["'self'", 'data:', 'blob:'],
       'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
-      'connect-src': ["'self'", 'ws:', 'wss:', 'https://fonts.gstatic.com', 'https://cdn.jsdelivr.net'],
+      'connect-src': ["'self'", 'blob:', 'ws:', 'wss:', 'https://fonts.gstatic.com', 'https://cdn.jsdelivr.net'],
       'worker-src': ["'self'", 'blob:'],
       'media-src': ["'self'", 'blob:'],
       'manifest-src': ["'self'"],

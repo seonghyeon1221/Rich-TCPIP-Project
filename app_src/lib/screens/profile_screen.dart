@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/animated_emoji.dart';
 import '../widgets/bell_button.dart';
 import '../widgets/join_group.dart';
+import '../widgets/profile_edit_sheet.dart';
 import '../widgets/stat_widgets.dart';
 import '../widgets/ui.dart';
 import 'favorites_screen.dart';
@@ -144,78 +145,90 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget headerCard(Map<String, dynamic> me, Map<String, dynamic> group, bool isPremium, String tierLabel) {
     final nick = '${me['nickname'] ?? ''}';
-    final initial = nick.isEmpty ? '?' : String.fromCharCode(nick.runes.first);
     return Column(
       children: [
         // 프로필
         RaisedCard(
-          onTap: () => state.isMember ? open(WifiGroupsScreen(state: state)) : showJoinGroupSheet(context, state),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: AppColors.accentSoft, shape: BoxShape.circle),
-                    // 프리미엄 이모티콘이 있으면 첫 글자 대신 큰 움짤
-                    child: me['emoji'] is String && (me['emoji'] as String).isNotEmpty
-                        ? AnimatedEmoji(me['emoji'] as String, size: 32)
-                        : Text(initial, style: TextStyle(color: AppColors.accent, fontSize: 22, fontWeight: FontWeight.w700)),
-                  ),
-                  const SizedBox(width: Gap.lg),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text.rich(
-                          TextSpan(children: nameSpans(me, emojiSize: 18)),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: AppType.h2, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.4),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Pill(
-                              '$tierLabel 등급',
-                              color: isPremium ? AppColors.gold : AppColors.accent,
-                              background: isPremium ? AppColors.goldSoft : AppColors.accentSoft,
-                              icon: isPremium ? Icons.workspace_premium : null,
-                            ),
-                            const SizedBox(width: Gap.sm),
-                            Text('누적 도움 ${me['totalHelpCount'] ?? 0}회', style: TextStyle(color: AppColors.inkSoft, fontSize: AppType.caption)),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Gap.lg),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: 10),
-                decoration: BoxDecoration(color: AppColors.card2, borderRadius: BorderRadius.circular(10)),
+              // 사진·닉네임을 누르면 프로필 편집 (사진 / 닉네임 30일에 한 번 / 프리미엄 이모티콘)
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => showProfileEditSheet(context, state),
                 child: Row(
                   children: [
-                    Icon(Icons.wifi_rounded, size: 16, color: AppColors.inkSoft),
-                    const SizedBox(width: Gap.sm),
+                    Avatar(name: nick, size: 56, emoji: me['emoji'] as String?, photoUrl: me['avatarUrl'] as String?),
+                    const SizedBox(width: Gap.lg),
                     Expanded(
-                      child: Text(
-                        state.isMember
-                            ? '${group['name'] ?? ''}${group['memberCount'] != null ? '  ·  멤버 ${group['memberCount']}명' : ''}'
-                            : '아직 그룹에 가입하지 않았어요',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: AppType.sub, fontWeight: FontWeight.w500, color: AppColors.ink),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text.rich(
+                                  TextSpan(children: nameSpans(me, emojiSize: 18)),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: AppType.h2, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.4),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(Icons.edit_rounded, size: 16, color: AppColors.inkMute), // 눌러서 편집할 수 있다는 표시
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Pill(
+                                '$tierLabel 등급',
+                                color: isPremium ? AppColors.gold : AppColors.accent,
+                                background: isPremium ? AppColors.goldSoft : AppColors.accentSoft,
+                                icon: isPremium ? Icons.workspace_premium : null,
+                              ),
+                              const SizedBox(width: Gap.sm),
+                              Text('누적 도움 ${me['totalHelpCount'] ?? 0}회',
+                                  style: TextStyle(color: AppColors.inkSoft, fontSize: AppType.caption)),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                    Text(state.isMember ? '내 Wi-Fi 그룹' : '가입하기',
-                        style: TextStyle(fontSize: AppType.caption, color: state.isMember ? AppColors.inkSoft : AppColors.accent, fontWeight: FontWeight.w600)),
-                    Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.inkMute),
                   ],
+                ),
+              ),
+              const SizedBox(height: Gap.lg),
+              // 그룹 줄을 누르면 내 Wi-Fi 그룹 (가입 전이면 가입 창)
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => state.isMember ? open(WifiGroupsScreen(state: state)) : showJoinGroupSheet(context, state),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: 10),
+                  decoration: BoxDecoration(color: AppColors.card2, borderRadius: BorderRadius.circular(10)),
+                  child: Row(
+                    children: [
+                      Icon(Icons.wifi_rounded, size: 16, color: AppColors.inkSoft),
+                      const SizedBox(width: Gap.sm),
+                      Expanded(
+                        child: Text(
+                          state.isMember
+                              ? '${group['name'] ?? ''}${group['memberCount'] != null ? '  ·  멤버 ${group['memberCount']}명' : ''}'
+                              : '아직 그룹에 가입하지 않았어요',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: AppType.sub, fontWeight: FontWeight.w500, color: AppColors.ink),
+                        ),
+                      ),
+                      Text(state.isMember ? '내 Wi-Fi 그룹' : '가입하기',
+                          style: TextStyle(
+                              fontSize: AppType.caption,
+                              color: state.isMember ? AppColors.inkSoft : AppColors.accent,
+                              fontWeight: FontWeight.w600)),
+                      Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.inkMute),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -238,7 +251,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           Text('내 포인트', style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft, fontWeight: FontWeight.w500)),
                           const SizedBox(height: 6),
                           Text('${fmtP(me['points'])}P',
-                              style: TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.6)),
+                              style: TextStyle(
+                                  fontSize: AppType.display, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.6)),
                         ],
                       ),
                     ),
@@ -249,9 +263,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: Gap.xl),
               Row(
                 children: [
-                  _Shortcut(icon: Icons.receipt_long_rounded, label: '적립 내역', color: AppColors.accent, onTap: () => open(PointsScreen(state: state))),
-                  _Shortcut(icon: Icons.storefront_rounded, label: '기프티콘 교환', color: AppColors.gold, onTap: () => open(ShopScreen(state: state))),
-                  _Shortcut(icon: Icons.confirmation_number_rounded, label: '보관함', color: AppColors.ok, onTap: () => open(const GifticonsScreen())),
+                  _Shortcut(
+                      icon: Icons.receipt_long_rounded,
+                      label: '적립 내역',
+                      color: AppColors.accent,
+                      onTap: () => open(PointsScreen(state: state))),
+                  _Shortcut(
+                      icon: Icons.storefront_rounded, label: '기프티콘 교환', color: AppColors.gold, onTap: () => open(ShopScreen(state: state))),
+                  _Shortcut(
+                      icon: Icons.confirmation_number_rounded,
+                      label: '보관함',
+                      color: AppColors.ok,
+                      onTap: () => open(const GifticonsScreen())),
                   _Shortcut(
                     icon: Icons.workspace_premium_rounded,
                     label: '등급·프리미엄',

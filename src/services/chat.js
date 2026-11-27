@@ -55,6 +55,7 @@ async function openRoom(ctx, requestId) {
     selfNickname: isRequester ? row.rq_nickname : row.hp_nickname,
     // 프리미엄 이모티콘 (프리미엄이 끝났으면 null) — 채팅 상단과 말풍선 옆에 움짤로 보여 준다
     peerEmoji: (isRequester ? row.hp_emoji : row.rq_emoji) || null,
+    peerAvatar: isRequester ? row.hp_avatar : row.rq_avatar,
     selfEmoji: (isRequester ? row.rq_emoji : row.hp_emoji) || null,
     status: row.status,
     canWrite: WRITABLE.includes(row.status),
@@ -84,7 +85,7 @@ async function listMessages(ctx, requestId, { after, before, limit }) {
   // 최신 쪽을 읽었으면 읽음 처리 ("이전 대화 더 보기"(before)는 읽음에 영향 없음)
   if (!before && rows.length) await unread.markRead(ctx.userId, room.requestId, Number(rows[rows.length - 1].id));
   return {
-    peer: { id: room.peerId, nickname: room.peerNickname, emoji: room.peerEmoji },
+    peer: { id: room.peerId, nickname: room.peerNickname, emoji: room.peerEmoji, avatarUrl: room.peerAvatar && /^[0-9a-f]{32}\.(jpg|png|webp)$/.test(room.peerAvatar) ? `/avatars/${room.peerAvatar}` : null },
     me: { emoji: room.selfEmoji },
     canWrite: room.canWrite,
     status: room.status,

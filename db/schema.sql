@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS users (
   tier_code         VARCHAR(20)  NOT NULL DEFAULT 'bronze',
   premium_until     DATETIME     NULL COMMENT 'NULL 또는 과거면 무료 회원',
   emoji             VARCHAR(16)  NULL COMMENT '프리미엄 전용 이름 옆 이모티콘',
+  avatar            VARCHAR(64)  NULL COMMENT '프로필 사진 파일 이름 (uploads/avatars/<무작위32자>.jpg|png|webp)',
+  nickname_changed_at DATETIME   NULL COMMENT '마지막 닉네임 변경 시각 (30일에 한 번만 바꿀 수 있다)',
   total_help_count  INT UNSIGNED NOT NULL DEFAULT 0,
   trust_score       INT          NOT NULL DEFAULT 100,
   hide_from_ranking TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '1 이면 동네 랭킹에 내 닉네임을 보이지 않는다 (내 순위는 나에게만 보임)',

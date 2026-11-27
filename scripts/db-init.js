@@ -69,6 +69,8 @@ const safeId = (n, v) => {
     await ensureColumn('help_requests', 'helper_confirmed', "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '요청자가 도우미를 확인(수락)했는지. 0 이면 확인 대기 중이라 채팅/시작 불가'");
     await ensureColumn('users', 'hide_from_ranking', "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 이면 동네 랭킹에 내 닉네임을 보이지 않는다 (내 순위는 나에게만 보임)'");
     await ensureColumn('users', 'deleted_at', "DATETIME NULL COMMENT '탈퇴한 시각'");
+    await ensureColumn('users', 'avatar', "VARCHAR(64) NULL COMMENT '프로필 사진 파일 이름 (uploads/avatars/<무작위32자>.jpg|png|webp)'");
+    await ensureColumn('users', 'nickname_changed_at', "DATETIME NULL COMMENT '마지막 닉네임 변경 시각 (30일에 한 번만 바꿀 수 있다)'");
     // ENUM 에 값 추가 (이미 들어 있으면 건너뜀)
     const ensureEnumValue = async (table, column, value, ddl) => {
       const [[{ t }]] = await conn.query(

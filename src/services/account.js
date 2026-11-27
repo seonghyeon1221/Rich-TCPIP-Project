@@ -70,6 +70,7 @@ async function deleteAccount(auth, password) {
 
   const conn = await pool.getConnection();
   let deviceIds = [];
+  let avatarFile = null;
   try {
     await conn.beginTransaction();
     await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
@@ -114,10 +115,12 @@ async function deleteAccount(auth, password) {
     await conn.query('UPDATE help_requests SET latitude = NULL, longitude = NULL, description = NULL WHERE requester_id = ?', [userId]);
 
     const anonHash = crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
+    const [[av]] = await conn.query('SELECT avatar FROM users WHERE id = ?', [userId]);
+    avatarFile = av ? av.avatar : null; // 프로필 사진 파일은 커밋 뒤에 지운다
     await conn.query(
       `UPDATE users
           SET nickname = CONCAT('탈퇴회원', id), real_name = '', identity_hash = ?, password_hash = NULL,
-              emoji = NULL, premium_until = NULL, hide_from_ranking = 1,
+              emoji = NULL, avatar = NULL, premium_until = NULL, hide_from_ranking = 1,
               login_fail_count = 0, login_locked_until = NULL, status = 'deleted', deleted_at = NOW()
         WHERE id = ?`,
       [anonHash, userId]
@@ -130,6 +133,7 @@ async function deleteAccount(auth, password) {
     conn.release();
   }
   for (const id of deviceIds) hub.closeDevice(id);
+  require('./profile').removeFile(avatarFile); // 프로필 사진 즉시 삭제
   return { ok: true };
 }
 

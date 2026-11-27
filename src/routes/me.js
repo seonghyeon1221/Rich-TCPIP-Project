@@ -14,6 +14,8 @@ const consents = require('../services/consents');
 const account = require('../services/account');
 const { body, password: pwField, fail } = require('../validate');
 
+const profile = require('../services/profile');
+
 const router = express.Router();
 
 // 이름 마스킹: 홍길동 → 홍*동, 홍길 → 홍*
@@ -28,7 +30,9 @@ function maskName(name) {
 router.get('/', requireAuth, asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
     `SELECT u.id, u.nickname, u.real_name, u.tier_code, t.name AS tier_name, t.daily_request_limit,
-            u.total_help_count, u.trust_score, u.emoji, u.premium_until, u.hide_from_ranking,
+            u.total_help_count, u.trust_score, u.emoji, u.premium_until, u.hide_from_ranking, u.avatar,
+            DATE_ADD(u.nickname_changed_at, INTERVAL ${profile.NICKNAME_CHANGE_DAYS} DAY) AS nick_next,
+            (u.nickname_changed_at IS NULL OR DATE_ADD(u.nickname_changed_at, INTERVAL ${profile.NICKNAME_CHANGE_DAYS} DAY) <= NOW()) AS nick_can,
             (u.premium_until IS NOT NULL AND u.premium_until > NOW()) AS premium_active
        FROM users u JOIN membership_tiers t ON t.code = u.tier_code
       WHERE u.id = ?`,
@@ -51,6 +55,8 @@ router.get('/', requireAuth, asyncHandler(async (req, res) => {
     tier: { code: u.tier_code, name: u.tier_name, dailyRequestLimit: premium ? null : Number(u.daily_request_limit) },
     premium: { active: premium, until: premium ? u.premium_until : null },
     emoji: premium ? u.emoji : null, // 움직이는 이모티콘은 프리미엄 전용
+    avatarUrl: profile.avatarUrl(u.avatar), // 프로필 사진 (없으면 null)
+    nicknameChange: profile.nicknameStatus(u), // 닉네임은 30일에 한 번 { canChange, nextAvailableAt }
     totalHelpCount: Number(u.total_help_count),
     trustScore: Number(u.trust_score),
     hideFromRanking: Number(u.hide_from_ranking) === 1,
@@ -59,6 +65,16 @@ router.get('/', requireAuth, asyncHandler(async (req, res) => {
     points: await getBalance(pool, req.auth.userId),
     limits: await getUsage(pool, req.auth.userId), // 오늘 사용량 (요청 등록 / 도움 수락)
   });
+}));
+
+// 닉네임 바꾸기 { nickname } — 30일에 한 번 (처음 한 번은 바로)
+router.put('/nickname', requireAuth, rateLimit({ max: config.rate.strict }), asyncHandler(async (req, res) => {
+  res.json(await profile.changeNickname(req.auth.userId, body(req).nickname));
+}));
+
+// 프로필 사진 지우기 (올리기는 app.js 의 PUT /me/avatar — 사진 파일을 그대로 받아야 해서 따로 둔다)
+router.delete('/avatar', requireAuth, rateLimit({ max: config.rate.strict }), asyncHandler(async (req, res) => {
+  res.json(await profile.removeAvatar(req.auth.userId));
 }));
 
 // 내 도우미 타율 + 업적 배지

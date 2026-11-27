@@ -102,7 +102,7 @@ class _MemberProfileSheetState extends State<_MemberProfileSheet> {
         // 머리: 아바타 + 닉네임(+움직이는 이모티콘) + 등급
         Row(
           children: [
-            Avatar(name: '${p['nickname'] ?? ''}', size: 64, emoji: p['emoji'] as String?), // 프리미엄이면 큰 움짤
+            Avatar(name: '${p['nickname'] ?? ''}', size: 64, emoji: p['emoji'] as String?, photoUrl: p['avatarUrl'] as String?), // 프리미엄이면 큰 움짤
             const SizedBox(width: Gap.lg),
             Expanded(
               child: Column(

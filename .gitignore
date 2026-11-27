@@ -26,7 +26,7 @@ secrets/
 credentials*
 
 # 생성물: flutter create 로 만들어지고 setup_app.sh 가 app_src 를 복사해 채우는 폴더
-app/
+/app/
 
 # 편집기/OS
 .DS_Store
@@ -53,3 +53,6 @@ skills-lock.json
 
 # 실행 중인 서버의 프로세스 번호 (끄기 스크립트용)
 .server.pid
+
+# 사용자가 올린 프로필 사진 (서버에만 저장)
+uploads/

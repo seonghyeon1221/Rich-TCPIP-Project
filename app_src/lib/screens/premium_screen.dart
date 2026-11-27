@@ -5,6 +5,7 @@ import '../services/api.dart';
 import '../services/realtime.dart';
 import '../theme.dart';
 import '../widgets/animated_emoji.dart';
+import '../widgets/emoji_picker.dart';
 import '../widgets/request_widgets.dart';
 import '../widgets/ui.dart';
 
@@ -113,7 +114,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
   Widget build(BuildContext context) {
     final plans = info['plans'] is List ? (info['plans'] as List).map((e) => asMap(e)).toList() : <Map<String, dynamic>>[];
     final options = info['emojiOptions'] is List ? (info['emojiOptions'] as List).map((e) => '$e').toList() : <String>[];
-    final categories = info['emojiCategories'] is List ? (info['emojiCategories'] as List).map((e) => asMap(e)).toList() : <Map<String, dynamic>>[];
+    final categories = EmojiPicker.categoriesOf(info);
     final current = info['emoji'] is String ? info['emoji'] as String : null;
     final nickname = '${widget.state.me['nickname'] ?? ''}';
 
@@ -162,7 +163,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                       Text('${clockText(info['until']?.toString())} 까지', style: TextStyle(color: AppColors.inkSoft, fontSize: AppType.sub)),
                     ],
                     const SizedBox(height: Gap.lg),
-                    for (final b in const ['하루 도움 요청 횟수 제한 없음', '기프티콘 교환할 때 광고 없이 바로', '이름 옆에 움직이는 움짤 이모티콘 (52종)'])
+                    for (final b in const ['하루 도움 요청 횟수 제한 없음', '광고 없이: 포인트 보너스·기프티콘 교환', '이름 옆에 움직이는 움짤 이모티콘 (52종)'])
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
@@ -209,24 +210,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
                             ),
                           ],
                         ),
-                        // 카테고리별 움짤 이모티콘 (서버가 카테고리를 안 주면 전체를 한 묶음으로)
-                        for (final cat in (categories.isNotEmpty ? categories : [{'name': '전체', 'items': options}])) ...[
-                          const SizedBox(height: 14),
-                          Text('${cat['name'] ?? ''}', style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final e in (cat['items'] is List ? (cat['items'] as List).map((x) => '$x') : const <String>[]))
-                                _EmojiTile(emoji: e, selected: current == e, onTap: busy ? null : () => setEmoji(e)),
-                            ],
-                          ),
-                        ],
+                        EmojiPicker(categories: categories, options: options, current: current, onPick: busy ? null : setEmoji),
                         const SizedBox(height: 8),
                         TextButton(onPressed: busy || current == null ? null : () => setEmoji(null), child: const Text('이모티콘 없애기')),
-                        Text('움직이는 이모티콘: Google Noto Emoji Animation (CC BY 4.0)',
-                            style: TextStyle(fontSize: 11, color: AppColors.inkMute)),
                       ],
                     ),
                   ),
@@ -240,34 +226,3 @@ class _PremiumScreenState extends State<PremiumScreen> {
   }
 }
 
-/// 이모티콘 고르기 칸: 움짤로 미리 보여 주고, 고른 것은 테두리로 표시
-class _EmojiTile extends StatelessWidget {
-  const _EmojiTile({required this.emoji, required this.selected, required this.onTap});
-
-  final String emoji;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = BorderRadius.circular(14);
-    return Material(
-      color: selected ? AppColors.accentSoft : AppColors.card2,
-      borderRadius: r,
-      child: InkWell(
-        borderRadius: r,
-        onTap: onTap,
-        child: Container(
-          width: 52,
-          height: 52,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: r,
-            border: Border.all(color: selected ? AppColors.accent : Colors.transparent, width: 2),
-          ),
-          child: AnimatedEmoji(emoji, size: 28),
-        ),
-      ),
-    );
-  }
-}

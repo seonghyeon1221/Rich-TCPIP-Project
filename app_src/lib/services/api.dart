@@ -46,13 +46,19 @@ class Api {
     Object? body,
     Map<String, String>? query,
     String? token,
+    List<int>? bytes,
+    String? contentType,
   }) async {
     http.Response res;
     try {
       final req = http.Request(method, _uri(path, query));
       req.headers['Accept'] = 'application/json';
       if (token != null) req.headers['Authorization'] = 'Bearer $token';
-      if (body != null) {
+      if (bytes != null) {
+        // 파일 그대로 보내기 (프로필 사진 등)
+        req.headers['Content-Type'] = contentType ?? 'application/octet-stream';
+        req.bodyBytes = bytes;
+      } else if (body != null) {
         req.headers['Content-Type'] = 'application/json';
         req.body = jsonEncode(body);
       }
@@ -110,6 +116,20 @@ class Api {
       if (e.status == 401 && e.code == 'TOKEN_EXPIRED') {
         await login();
         return _send(method, path, body: body, query: query, token: _access);
+      }
+      rethrow;
+    }
+  }
+
+  /// 파일 올리기 (로그인 필요). 예: 프로필 사진 — PUT /me/avatar 에 사진 바이트를 그대로 보낸다
+  Future<Map<String, dynamic>> upload(String method, String path, List<int> bytes, {String contentType = 'application/octet-stream'}) async {
+    if (_access == null) await login();
+    try {
+      return await _send(method, path, token: _access, bytes: bytes, contentType: contentType);
+    } on ApiException catch (e) {
+      if (e.status == 401 && e.code == 'TOKEN_EXPIRED') {
+        await login();
+        return _send(method, path, token: _access, bytes: bytes, contentType: contentType);
       }
       rethrow;
     }

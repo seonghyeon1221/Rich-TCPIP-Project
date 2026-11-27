@@ -51,6 +51,8 @@ def patch_ios():
         add += ('\t<key>NSLocationWhenInUseUsageDescription</key>\n\t<string>요청 위치 등록과 도우미와의 거리 확인에 현재 위치를 사용합니다.</string>\n')
     if 'NSCameraUsageDescription' not in s:
         add += ('\t<key>NSCameraUsageDescription</key>\n\t<string>도움 완료 QR 을 스캔하기 위해 카메라를 사용합니다.</string>\n')
+    if 'NSPhotoLibraryUsageDescription' not in s:
+        add += ('\t<key>NSPhotoLibraryUsageDescription</key>\n\t<string>프로필 사진을 고르기 위해 사진 보관함을 사용합니다.</string>\n')
     if add:
         idx = s.rfind('</dict>')
         s = s[:idx] + add + s[idx:]

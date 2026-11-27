@@ -263,6 +263,55 @@ async function main() {
     r = await profOf(D, B.nickname);
     check('그룹 미가입자는 403', r.status === 403, r.data);
 
+    section('9. 닉네임 바꾸기 (30일에 한 번) · 프로필 사진');
+    const putJson = (u, path, json) => api('PUT', path, { token: u.token, json });
+    r = await putJson(A, '/me/nickname', { nickname: 'x' });
+    check('형식이 틀린 닉네임 → 400', r.status === 400, r.data);
+    r = await putJson(A, '/me/nickname', { nickname: B.nickname });
+    check('남이 쓰는 닉네임 → 409 NICKNAME_TAKEN', r.status === 409 && errCode(r) === 'NICKNAME_TAKEN', r.data);
+    r = await putJson(A, '/me/nickname', { nickname: A.nickname });
+    check('지금 닉네임과 같으면 → 400 SAME_NICKNAME', r.status === 400 && errCode(r) === 'SAME_NICKNAME', r.data);
+    const newNick = 'nn' + rnd(4);
+    r = await putJson(A, '/me/nickname', { nickname: newNick });
+    const nextAt = r.data && r.data.nicknameChange && Date.parse(r.data.nicknameChange.nextAvailableAt);
+    check('첫 변경은 바로 → 200, 다음 변경 가능 날짜는 ISO 형식으로 약 30일 뒤', r.status === 200 && r.data.nickname === newNick && r.data.nicknameChange.canChange === false
+      && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/.test(r.data.nicknameChange.nextAvailableAt) && Math.abs(nextAt - Date.now() - 30 * 86400000) < 120000, r.data);
+    A.nickname = newNick;
+    r = await putJson(A, '/me/nickname', { nickname: 'nn' + rnd(4) });
+    check('30일 안에 또 바꾸면 → 409 NICKNAME_CHANGE_LIMIT (+다음 가능 날짜)', r.status === 409 && errCode(r) === 'NICKNAME_CHANGE_LIMIT' && !!r.data.error.nextAvailableAt, r.data);
+    r = await api('GET', '/me', { token: A.token });
+    check('/me 에 바뀐 닉네임과 변경 가능 여부(같은 날짜)', r.data.nickname === newNick && r.data.nicknameChange.canChange === false && Date.parse(r.data.nicknameChange.nextAvailableAt) === nextAt, r.data.nicknameChange);
+    await pool.query('UPDATE users SET nickname_changed_at = NOW() - INTERVAL 31 DAY WHERE id = ?', [A.id]);
+    r = await api('GET', '/me', { token: A.token });
+    check('30일이 지나면 다시 바꿀 수 있음', r.data.nicknameChange.canChange === true, r.data.nicknameChange);
+
+    const upload = async (u, bytes, type = 'application/octet-stream') => {
+      const res = await fetch(BASE + '/me/avatar', { method: 'PUT', headers: { Authorization: 'Bearer ' + u.token, 'Content-Type': type }, body: bytes });
+      let data = null; try { data = await res.json(); } catch {}
+      return { status: res.status, data };
+    };
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex');
+    r = await upload(A, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), 'image/jpeg');
+    check('사진인 척한 SVG/스크립트 → 400 BAD_IMAGE', r.status === 400 && errCode(r) === 'BAD_IMAGE', r.data);
+    r = await upload(A, Buffer.alloc(2 * 1024 * 1024 + 10, 0xff), 'image/jpeg');
+    check('2MB 넘는 사진 → 413', r.status === 413, r.data);
+    r = await upload(A, png, 'image/png');
+    const url1 = r.data && r.data.avatarUrl;
+    check('PNG 올리기 → 200 + 무작위 이름의 사진 주소', r.status === 200 && /^\/avatars\/[0-9a-f]{32}\.png$/.test(url1 || ''), r.data);
+    let f = await fetch(BASE + url1);
+    check('사진 주소로 받기 → 200 image/png, nosniff', f.status === 200 && f.headers.get('content-type') === 'image/png' && f.headers.get('x-content-type-options') === 'nosniff', [f.status, f.headers.get('content-type')]);
+    f = await fetch(BASE + '/avatars/../.env');
+    check('사진 폴더 밖 파일은 못 받음', f.status === 404, f.status);
+    r = await api('GET', `/groups/profile?nickname=${encodeURIComponent(newNick)}`, { token: B.token });
+    check('같은 그룹 멤버의 프로필에 사진 주소', r.status === 200 && r.data.profile.avatarUrl === url1, r.data);
+    r = await upload(A, png, 'image/png');
+    const url2 = r.data && r.data.avatarUrl;
+    f = await fetch(BASE + url1);
+    check('새 사진을 올리면 예전 사진 파일은 지워짐', url2 !== url1 && f.status === 404, [url1, url2, f.status]);
+    r = await api('DELETE', '/me/avatar', { token: A.token });
+    f = await fetch(BASE + url2);
+    check('사진 지우기 → avatarUrl null, 파일도 삭제', r.status === 200 && r.data.avatarUrl === null && f.status === 404, [r.data, f.status]);
+
     ok = true;
   } finally {
     if (users.length) {

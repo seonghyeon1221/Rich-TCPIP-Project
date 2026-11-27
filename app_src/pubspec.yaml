@@ -17,8 +17,10 @@ dependencies:
   web_socket_channel: ^3.0.1
   firebase_core: ^3.6.0
   firebase_messaging: ^15.1.3
+  image_picker: any # 프로필 사진 고르기 (앨범/카메라, 웹은 파일 선택)
 
 dev_dependencies:
+  flutter_launcher_icons: any # 앱 아이콘 생성 (assets/icon → 안드로이드/iOS/웹 아이콘)
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
@@ -39,3 +41,18 @@ flutter:
           weight: 600
         - asset: assets/fonts/Pretendard-Bold.otf
           weight: 700
+
+# 앱 아이콘 (원본: assets/icon/app_icon.svg → app_icon.png). setup_app.sh 가 `dart run flutter_launcher_icons` 로 적용한다
+flutter_launcher_icons:
+  image_path: "assets/icon/app_icon.png"
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  # 안드로이드 적응형 아이콘: 기기마다 동그라미/둥근 사각형으로 잘리므로 전경은 가운데 안전 영역에 들어가게 작게 그린 버전
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#FFFFFF"
+    theme_color: "#263754"

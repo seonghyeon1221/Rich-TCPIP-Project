@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/store.dart';
 import '../theme.dart';
 import 'animated_emoji.dart';
 
@@ -176,13 +177,23 @@ class _RaisedCardState extends State<RaisedCard> {
 }
 
 /// 이름 첫 글자 동그라미 프로필 (사람이 보이는 화면을 만든다). 색은 이름으로 정해져 늘 같다.
-/// 동그란 프로필. 프리미엄 이모티콘(emoji)이 있으면 첫 글자 대신 큰 움짤 이모티콘을 넣는다.
+/// 서버가 준 사진 경로(/avatars/…)를 전체 주소로
+String? fullAvatarUrl(Object? path) {
+  if (path is! String || path.isEmpty) return null;
+  if (path.startsWith('http')) return path;
+  return '${Store.serverUrl.trim().replaceAll(RegExp(r'/+$'), '')}$path';
+}
+
+/// 동그란 프로필.
+///  - 프로필 사진(photoUrl)이 있으면 사진, 프리미엄 이모티콘이 있으면 사진 오른쪽 아래에 작은 움짤
+///  - 사진이 없으면 프리미엄 이모티콘(큰 움짤) → 그것도 없으면 닉네임 첫 글자
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.name, this.size = 36, this.emoji});
+  const Avatar({super.key, required this.name, this.size = 36, this.emoji, this.photoUrl});
 
   final String name;
   final double size;
   final String? emoji;
+  final String? photoUrl; // 서버 경로(/avatars/…) 또는 전체 주소
 
   static const _hues = [Color(0xFF3182F6), Color(0xFF03B26C), Color(0xFFF08C00), Color(0xFF8B5CF6), Color(0xFFF04452), Color(0xFF0BA5EC)];
 
@@ -191,14 +202,42 @@ class Avatar extends StatelessWidget {
     final t = name.trim();
     final initial = t.isEmpty ? '?' : String.fromCharCode(t.runes.first);
     final c = _hues[t.runes.fold<int>(0, (a, b) => a + b) % _hues.length];
-    return Container(
+    final hasEmoji = emoji != null && emoji!.isNotEmpty;
+    final letter = Text(initial, style: TextStyle(color: c, fontSize: size * 0.42, fontWeight: FontWeight.w700, height: 1));
+    final url = fullAvatarUrl(photoUrl);
+    final circle = Container(
       width: size,
       height: size,
       alignment: Alignment.center,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: c.withValues(alpha: AppColors.dark ? 0.24 : 0.14), shape: BoxShape.circle),
-      child: emoji != null && emoji!.isNotEmpty
-          ? AnimatedEmoji(emoji!, size: size * 0.55)
-          : Text(initial, style: TextStyle(color: c, fontSize: size * 0.42, fontWeight: FontWeight.w700, height: 1)),
+      child: url != null
+          ? Image.network(url, width: size, height: size, fit: BoxFit.cover, gaplessPlayback: true,
+              errorBuilder: (context, error, stack) => hasEmoji ? AnimatedEmoji(emoji!, size: size * 0.55) : letter)
+          : hasEmoji
+              ? AnimatedEmoji(emoji!, size: size * 0.55)
+              : letter,
+    );
+    if (url == null || !hasEmoji) return circle;
+    // 사진 + 프리미엄 움짤: 사진 오른쪽 아래에 작게
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          circle,
+          Positioned(
+            right: -size * 0.08,
+            bottom: -size * 0.08,
+            child: Container(
+              padding: EdgeInsets.all(size * 0.03),
+              decoration: BoxDecoration(color: AppColors.card, shape: BoxShape.circle),
+              child: AnimatedEmoji(emoji!, size: size * 0.3),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

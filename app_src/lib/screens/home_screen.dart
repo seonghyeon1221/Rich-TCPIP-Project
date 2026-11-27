@@ -367,7 +367,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     child: Text('${r['rank'] ?? ''}',
                                         style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w700, color: AppColors.accent)),
                                   ),
-                                  Avatar(name: '${r['nickname'] ?? ''}', size: 32, emoji: r['emoji'] as String?),
+                                  Avatar(name: '${r['nickname'] ?? ''}', size: 32, emoji: r['emoji'] as String?, photoUrl: r['avatarUrl'] as String?),
                                   const SizedBox(width: Gap.md),
                                   Expanded(
                                     child: Text.rich(TextSpan(children: nameSpans(r)), // 프리미엄 이모티콘은 움직인다
