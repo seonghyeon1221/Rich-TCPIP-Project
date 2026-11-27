@@ -103,6 +103,7 @@ const safeId = (n, v) => {
     }
     await ensureColumn('qr_tokens', 'requester_lat', "DECIMAL(9,6) NULL COMMENT '토큰 발급 시 요청자 GPS (완료 시 도우미와 근접 검증)'");
     await ensureColumn('qr_tokens', 'requester_lng', 'DECIMAL(9,6) NULL');
+    await ensureColumn('qr_tokens', 'wrong_count', "TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '틀린 코드를 낸 횟수 (5번이면 폐기 — 6자리 대입 방지)'");
     await ensureColumn('ad_logs', 'session_id', "CHAR(32) NULL COMMENT '광고 시청 세션 id (한 번만 인정)'");
     await ensureColumn('exchanges', 'amount_won', "INT UNSIGNED NULL COMMENT '신청 시점의 환산 금액(원)'");
     await ensureColumn('exchanges', 'payout_ref', "VARCHAR(64) NULL COMMENT '기프티콘 코드/송금 번호 (모의)'");

@@ -24,8 +24,16 @@ const membership = require('./membership');
  *   4. 도우미 GPS 가 토큰 발급 시점 요청자 GPS 와 arrival_radius_m 이내
  *   5. 토큰 사용 + 상태 변경 + 도우미 누적 횟수 +1 + 기록이 한 트랜잭션 → 같은 토큰으로 동시에 두 번 눌러도 한 번만 성공
  * NFC 든 QR 이든 서버가 받는 건 같은 토큰 문자열이다 (전달 수단만 다름).
+ *
+ * 완료 코드는 숫자 6자리 (QR 을 못 찍을 때 손으로 칠 수 있게. 화면에는 "482 913" 처럼 띄어서 보여 준다).
+ * 짧아도 안전한 이유: 그 요청의 도우미만 낼 수 있고, 60초면 만료되고, 한 번 쓰면 끝이고, 요청자 근처에서만 되며,
+ * 틀린 코드를 MAX_WRONG 번 내면 그 코드를 폐기한다 → 100만 가지 중 하나를 맞히는 대입은 사실상 불가능.
+ * 6자리는 요청끼리 겹칠 수 있으므로 해시에 요청 번호를 섞어 저장한다 (codeHash).
  */
-const TOKEN_RE = /^[A-Za-z0-9_-]{20,100}$/;
+const CODE_RE = /^\d{6}$/;
+const MAX_WRONG = 5;
+const codeHash = (id, code) => sha256(`${id}:${code}`);
+const normalizeCode = (v) => (typeof v === 'string' ? v.replace(/[\s-]/g, '') : v); // "482 913", "482-913" 도 받는다
 
 const tooEarly = (minCompleteAt, remainingSec) =>
   new HttpError(409, 'TOO_EARLY', '아직 완료할 수 없습니다. 이동에 필요한 최소 시간이 지나지 않았습니다.', {
@@ -47,7 +55,7 @@ async function createQr(ctx, id, loc) {
   if (Number(row.requester_id) !== ctx.userId) throw new HttpError(403, 'FORBIDDEN', '요청을 올린 사람만 완료 토큰을 만들 수 있습니다.');
 
   const ttl = await getNumber('qr_ttl_seconds');
-  const token = crypto.randomBytes(32).toString('base64url');
+  const token = String(crypto.randomInt(0, 1000000)).padStart(6, '0'); // 숫자 6자리 (암호학적 난수)
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -60,9 +68,9 @@ async function createQr(ctx, id, loc) {
     await conn.query('DELETE FROM qr_tokens WHERE request_id = ? AND used_at IS NULL', [id]); // 이전 토큰 폐기
     await conn.query(
       'INSERT INTO qr_tokens (request_id, token_hash, expires_at, requester_lat, requester_lng) VALUES (?, ?, NOW() + INTERVAL ? SECOND, ?, ?)',
-      [id, sha256(token), ttl, loc.lat, loc.lng]
+      [id, codeHash(id, token), ttl, loc.lat, loc.lng]
     );
-    const [[t]] = await conn.query('SELECT expires_at FROM qr_tokens WHERE token_hash = ?', [sha256(token)]);
+    const [[t]] = await conn.query('SELECT expires_at FROM qr_tokens WHERE token_hash = ?', [codeHash(id, token)]);
     await conn.commit();
     return { token, expiresAt: iso(t.expires_at), ttlSeconds: ttl };
   } catch (e) {
@@ -74,14 +82,15 @@ async function createQr(ctx, id, loc) {
 }
 
 // 도우미: 완료
-async function completeRequest(ctx, id, { token, lat, lng, method }) {
+async function completeRequest(ctx, id, { token: rawToken, lat, lng, method }) {
+  const token = normalizeCode(rawToken);
   const row = await getVisibleRow(ctx, id);
   if (!row) throw notFound();
   if (row.helper_id === null || Number(row.helper_id) !== ctx.userId) {
     throw new HttpError(403, 'FORBIDDEN', '이 요청의 도우미만 완료할 수 있습니다.');
   }
-  if (typeof token !== 'string' || !TOKEN_RE.test(token)) {
-    throw new HttpError(400, 'INVALID_QR', '유효하지 않은 완료 토큰입니다.');
+  if (typeof token !== 'string' || !CODE_RE.test(token)) {
+    throw new HttpError(400, 'INVALID_QR', '완료 코드는 숫자 6자리예요.');
   }
 
   const radius = await getNumber('arrival_radius_m');
@@ -98,9 +107,19 @@ async function completeRequest(ctx, id, { token, lat, lng, method }) {
 
     const [toks] = await conn.query(
       'SELECT id, used_at, requester_lat, requester_lng, (expires_at > NOW()) AS live FROM qr_tokens WHERE request_id = ? AND token_hash = ? FOR UPDATE',
-      [id, sha256(token)]
+      [id, codeHash(id, token)]
     );
-    if (!toks.length) throw new HttpError(400, 'INVALID_QR', '유효하지 않은 완료 토큰입니다.');
+    if (!toks.length) {
+      // 틀린 코드: 지금 살아 있는 코드의 실패 횟수를 올리고, MAX_WRONG 번이 되면 그 코드를 폐기한다 (대입 방지).
+      // 이 기록은 남아야 하므로 커밋한 뒤에 오류를 던진다.
+      await conn.query('UPDATE qr_tokens SET wrong_count = wrong_count + 1 WHERE request_id = ? AND used_at IS NULL', [id]);
+      const [del] = await conn.query('DELETE FROM qr_tokens WHERE request_id = ? AND used_at IS NULL AND wrong_count >= ?', [id, MAX_WRONG]);
+      await conn.commit();
+      if (del.affectedRows > 0) {
+        throw new HttpError(400, 'QR_EXPIRED', `코드를 ${MAX_WRONG}번 틀려서 그 코드는 폐기됐어요. 요청자에게 새 코드를 받아 주세요.`);
+      }
+      throw new HttpError(400, 'INVALID_QR', '완료 코드가 맞지 않아요. 요청자 화면의 숫자 6자리를 확인해 주세요.');
+    }
     const t = toks[0];
     if (t.used_at !== null || Number(t.live) !== 1) {
       throw new HttpError(400, 'QR_EXPIRED', '만료되었거나 이미 사용된 토큰입니다. 요청자에게 새 토큰을 만들어 달라고 하세요.');

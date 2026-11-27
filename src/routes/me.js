@@ -66,7 +66,7 @@ router.get('/stats', requireAuth, asyncHandler(async (req, res) => {
   res.json(await stats.getMyStats(req.auth.userId));
 }));
 
-// 동네 랭킹에서 내 닉네임 숨기기 { hidden: true|false }
+// 그룹 랭킹에서 내 닉네임 숨기기 { hidden: true|false }
 router.put('/ranking-visibility', requireAuth, rateLimit({ max: config.rate.strict }), asyncHandler(async (req, res) => {
   const b = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
   if (typeof b.hidden !== 'boolean') throw new HttpError(400, 'VALIDATION', 'hidden 은(는) true 또는 false 여야 합니다.');

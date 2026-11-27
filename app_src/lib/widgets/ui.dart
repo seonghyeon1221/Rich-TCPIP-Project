@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'animated_emoji.dart';
 
 /// 둥근 연한 배경 위의 큰 아이콘 (시작/그룹 가입/오류 화면의 대표 그림)
 /// color / background 를 안 주면 지금 모드(라이트/다크)의 포인트 색을 쓴다.
@@ -175,11 +176,13 @@ class _RaisedCardState extends State<RaisedCard> {
 }
 
 /// 이름 첫 글자 동그라미 프로필 (사람이 보이는 화면을 만든다). 색은 이름으로 정해져 늘 같다.
+/// 동그란 프로필. 프리미엄 이모티콘(emoji)이 있으면 첫 글자 대신 큰 움짤 이모티콘을 넣는다.
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.name, this.size = 36});
+  const Avatar({super.key, required this.name, this.size = 36, this.emoji});
 
   final String name;
   final double size;
+  final String? emoji;
 
   static const _hues = [Color(0xFF3182F6), Color(0xFF03B26C), Color(0xFFF08C00), Color(0xFF8B5CF6), Color(0xFFF04452), Color(0xFF0BA5EC)];
 
@@ -193,7 +196,9 @@ class Avatar extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: c.withValues(alpha: AppColors.dark ? 0.24 : 0.14), shape: BoxShape.circle),
-      child: Text(initial, style: TextStyle(color: c, fontSize: size * 0.42, fontWeight: FontWeight.w700, height: 1)),
+      child: emoji != null && emoji!.isNotEmpty
+          ? AnimatedEmoji(emoji!, size: size * 0.55)
+          : Text(initial, style: TextStyle(color: c, fontSize: size * 0.42, fontWeight: FontWeight.w700, height: 1)),
     );
   }
 }

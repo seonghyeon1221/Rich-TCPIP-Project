@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../services/api.dart';
 import '../services/realtime.dart';
 import '../theme.dart';
+import '../widgets/animated_emoji.dart';
 import '../widgets/request_widgets.dart';
 import '../widgets/ui.dart';
 import 'request_detail_screen.dart';
@@ -218,6 +219,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   ],
                                 ),
                                 const SizedBox(height: 4),
+                                if (n['actor'] is Map) ...[
+                                  Text.rich(TextSpan(children: nameSpans(asMap(n['actor']), emojiSize: 15)), // 올린 사람 + 프리미엄 움짤
+                                      style: TextStyle(fontSize: AppType.sub, fontWeight: FontWeight.w600)),
+                                  const SizedBox(height: 2),
+                                ],
                                 Text('${n['body'] ?? ''}', style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft, height: 1.45)),
                                 const SizedBox(height: 6),
                                 Text(clockText(n['createdAt']?.toString()), style: TextStyle(fontSize: AppType.micro, color: AppColors.inkMute)),

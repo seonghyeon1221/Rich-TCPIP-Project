@@ -194,7 +194,7 @@ async function main() {
     r = await api('GET', '/premium', { token: P.token });
     const p0 = r.data;
     check('처음엔 프리미엄 아님 + 플랜(30일 4900원 / 365일 49000원)', p0.active === false && p0.plans.find((x) => x.code === 'month').days === 30 && p0.plans.find((x) => x.code === 'month').priceWon === 4900 && p0.plans.find((x) => x.code === 'year').days === 365, p0);
-    check('이모티콘 선택지 12개 + 모의 결제 표시', p0.emojiOptions.length === 12 && p0.mockPayment === true, p0.emojiOptions);
+    check('이모티콘 선택지 52개(카테고리 5개, 예전 12개 포함) + 모의 결제 표시', p0.emojiOptions.length === 52 && p0.emojiCategories.length === 5 && ['🔥', '✨', '🌟', '💎', '👑', '🚀', '🌈', '🍀', '⚡', '🎉', '💖', '🦄'].every((e) => p0.emojiOptions.includes(e)) && p0.mockPayment === true, p0.emojiOptions);
     r = await api('PUT', '/me/emoji', { token: P.token, json: { emoji: '🔥' } });
     check('프리미엄이 아니면 이모티콘 설정 불가 → 403 PREMIUM_REQUIRED', r.status === 403 && errCode(r) === 'PREMIUM_REQUIRED', r.data);
 
@@ -261,7 +261,7 @@ async function main() {
     check('이모티콘: emoji 키 없음 → 400', r.status === 400, r.data);
     r = await api('PUT', '/me/emoji', { token: P.token, json: { emoji: 5 } });
     check('이모티콘: 숫자 → 400', r.status === 400, r.data);
-    r = await api('PUT', '/me/emoji', { token: P.token, json: { emoji: '😀' } });
+    r = await api('PUT', '/me/emoji', { token: P.token, json: { emoji: '💩' } }); // 목록(52개)에 없는 이모티콘
     check('이모티콘: 목록에 없는 값 → 400', r.status === 400, r.data);
     r = await api('PUT', '/me/emoji', { token: P.token, json: { emoji: '<script>' } });
     check('이모티콘: 문자열/태그 → 400 (임의 텍스트 저장 불가)', r.status === 400, r.data);
@@ -609,9 +609,9 @@ async function main() {
     bodies.detail = (await api('GET', `/requests/${pubIds[0]}`, { token: K.token })).data;
     const leaks = hasWord(bodies, [HID, HIDN, 'female', 'required_gender', 'gender', '"F"']);
     check('★ 남성 K 의 모든 응답(내정보/카테고리/설정/알림함/목록/상세/등급/프리미엄/포인트/차단)에 히든·성별 단서 문자열 없음', leaks.length === 0, leaks);
-    check('카테고리 목록은 공개 카테고리만', bodies.categories.categories.length === 6 && bodies.categories.categories.every((c) => c.code !== HID), bodies.categories);
+    check('카테고리 목록은 공개 카테고리만', bodies.categories.categories.length === 5 && bodies.categories.categories.every((c) => c.code !== HID), bodies.categories);
     r = await api('GET', '/categories', { token: C.token });
-    check('(대조) 여성 C 의 카테고리 목록에는 히든 포함', r.data.categories.some((c) => c.code === HID) && r.data.categories.length === 7);
+    check('(대조) 여성 C 의 카테고리 목록에는 히든 포함', r.data.categories.some((c) => c.code === HID) && r.data.categories.length === 6);
     r = await api('GET', `/requests?scope=open&q=${encodeURIComponent(T('감사'))}&pageSize=50`, { token: E.token });
     check('(대조) 여성 E 는 C 의 공개 4 + 히든 4 = 8건을 봄', r.data.total === 8, r.data.total);
 

@@ -1,8 +1,8 @@
 'use strict';
 const express = require('express');
 const { pool } = require('../db');
-const { asyncHandler } = require('../errors');
-const { num, fail, GROUP_NAME_RE } = require('../validate');
+const { asyncHandler, HttpError } = require('../errors');
+const { fail, GROUP_NAME_RE } = require('../validate');
 const { requireAuth, requireLocalNetwork } = require('../middleware/auth');
 const { getNetworkState, joinGroup, setAlias, touchPresence, listMyGroups, leaveGroup } = require('../services/groups');
 const { requireGroupMember } = require('../middleware/group');
@@ -25,16 +25,10 @@ router.get('/mine', asyncHandler(async (req, res) => {
 }));
 
 // 그룹 가입 ("가입하시겠습니까?" 에서 예). 그룹이 없으면 새로 만든다.
-// 그룹 이름은 서버가 위치(동네 단위)를 보고 자동으로 정한다. 선택: { lat, lng } (이름 생성에만 쓰이고 저장되지 않는다)
-// 예전 클라이언트가 보내는 name 은 무시한다.
+// 그룹 이름은 서버가 "Wi-Fi 그룹 A1B2" 같은 일반 이름으로 정한다 (위치는 쓰지 않는다).
+// 예전 클라이언트가 보내는 name, lat, lng 는 무시한다.
 router.post('/join', asyncHandler(async (req, res) => {
-  const b = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
-  let loc = null;
-  if (b.lat !== undefined || b.lng !== undefined) {
-    if (b.lat === undefined || b.lng === undefined) throw fail('lat, lng 는 함께 보내야 합니다.');
-    loc = { lat: num(b.lat, 'lat', { min: -90, max: 90 }), lng: num(b.lng, 'lng', { min: -180, max: 180 }) };
-  }
-  const result = await joinGroup(req.auth.userId, req.network, loc);
+  const result = await joinGroup(req.auth.userId, req.network);
   res.status(result.joined ? 201 : 200).json(result);
 }));
 
@@ -60,11 +54,20 @@ router.put('/alias', asyncHandler(async (req, res) => {
   res.json({ group: await setAlias(req.auth.userId, req.network, name) });
 }));
 
-// 동네 랭킹: 이 그룹에서 도움을 많이 완료한 순서. ?period=week|month|all (기본 week)
+// 그룹 랭킹: 이 그룹에서 도움을 많이 완료한 순서. ?period=week|month|all (기본 week)
 router.get('/ranking', requireGroupMember, asyncHandler(async (req, res) => {
   const period = one(req.query, 'period') ?? 'week';
   if (!Object.keys(stats.PERIODS).includes(period)) throw fail('period 는 week|month|all 중 하나여야 합니다.');
   res.json(await stats.getRanking(req.ctx, period));
+}));
+
+// 같은 그룹 멤버의 간략 프로필 (닉네임을 누르면 보이는 카드). ?nickname=… — 다른 그룹·차단 관계·없는 사람은 모두 404
+router.get('/profile', requireGroupMember, asyncHandler(async (req, res) => {
+  const nickname = (one(req.query, 'nickname') ?? '').trim();
+  if (!nickname || nickname.length > 30) throw fail('nickname 이 필요합니다.');
+  const profile = await stats.getMemberProfile(req.ctx, nickname);
+  if (!profile) throw new HttpError(404, 'NOT_FOUND', '프로필을 볼 수 없는 사용자예요.');
+  res.json({ profile });
 }));
 
 module.exports = router;

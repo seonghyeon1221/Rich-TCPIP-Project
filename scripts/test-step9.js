@@ -1,15 +1,14 @@
 'use strict';
 /**
  * 그룹 이름 자동 생성 테스트 — 서버가 실행 중이어야 합니다 (npm start). npm run test:step9
- * 외부 네트워크 없이 가짜 fetch 로 역지오코딩/LLM 을 흉내 냅니다. 테스트 데이터는 마지막에 삭제합니다.
+ * 그룹 이름은 위치를 쓰지 않는 일반 이름(Wi-Fi 그룹 XXXX)입니다. 테스트 데이터는 마지막에 삭제합니다.
  */
 const crypto = require('crypto');
 const { pool, closePool } = require('../src/db');
-const config = require('../src/config');
 const naming = require('../src/services/groupNaming');
 const PW = 'Test1234pw';
 const CONSENTS = (() => { const V = require('../src/legal/documents').VERSION; return { terms: V, privacy: V, location: V, age14: true, marketing: false }; })(); // 약관 동의(현재 버전) // 테스트 계정 공통 비밀번호
-const BASE = 'http://127.0.0.1:3000';
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:3000';
 let pass = 0, fail = 0;
 const ck = (n, c, d) => { if (c) { pass++; console.log('  ✅ ' + n); } else { fail++; console.log('  ❌ ' + n + (d ? '  → ' + JSON.stringify(d) : '')); } };
 const rnd = (n) => crypto.randomBytes(n).toString('hex');
@@ -19,66 +18,31 @@ async function api(m, p, { json, token } = {}) {
   let d = null; try { d = await r.json(); } catch {}
   return { status: r.status, data: d };
 }
-const fakeGeo = (address, status = 200) => async () => ({ ok: status === 200, status, json: async () => ({ address }) });
 
 (async () => {
   const ids = [];
   try {
-    console.log('\n■ 이름 검증/정리');
-    ck('cleanLabel: 특수문자 제거', naming.cleanLabel('역삼1동!@#') === '역삼1동', naming.cleanLabel('역삼1동!@#'));
-    ck('cleanLabel: 1글자 거부', naming.cleanLabel('가') === null);
-    ck('cleanLabel: 긴 숫자열 거부(우편번호)', naming.cleanLabel('서울 06236') === null);
-    ck('cleanLabel: 차단어 거부', naming.cleanLabel('씨발동') === null && naming.cleanLabel('Fuck town') === null);
+    console.log('\n■ 이름 검증');
     ck('isBlocked: 띄어쓰기 우회도 차단', naming.isBlocked('시 발 모임') === true);
-    ck('isValidName: 정상 이름', naming.isValidName('역삼동 이웃') === true);
+    ck('isValidName: 정상 이름', naming.isValidName('Wi-Fi 그룹 A1B2') === true);
+    ck('isValidName: 차단어 거부', naming.isValidName('씨발 모임') === false && naming.isValidName('Fuck room') === false);
 
-    console.log('\n■ generateGroupName (가짜 지오코더)');
-    naming._cache.clear();
-    const g1 = await naming.generateGroupName({ lat: 37.5001, lng: 127.0361, hash: 'abcdef012345', fetchImpl: fakeGeo({ suburb: '역삼1동', city_district: '강남구', city: '서울특별시', road: '테헤란로', house_number: '152', postcode: '06236' }) });
-    ck('동네 이름 기반 + 허용 형식', g1.source === 'geocode' && g1.name.startsWith('역삼1동 ') && naming.isValidName(g1.name), g1);
-    ck('도로명/우편번호는 이름에 없음', !/테헤란|152|06236/.test(g1.name), g1);
-    naming._cache.clear();
-    const g2 = await naming.generateGroupName({ lat: 37.5001, lng: 127.0361, hash: 'abcdef012345', isTaken: async (n) => n === g1.name, fetchImpl: fakeGeo({ suburb: '역삼1동', city: '서울특별시' }) });
-    ck('이미 있는 이름이면 다른 이름', g2.name !== g1.name && g2.name.startsWith('역삼1동'), g2);
-    const g3 = await naming.generateGroupName({ lat: 1.1111, lng: 2.2222, hash: '1234abcd', fetchImpl: fakeGeo({ suburb: '씨발동', city: '아무시' }) });
-    ck('차단어 동네는 건너뛰고 다음 필드 사용', g3.name.startsWith('아무시') && naming.isValidName(g3.name), g3);
-    const g4 = await naming.generateGroupName({ lat: 3.3333, lng: 4.4444, hash: 'ff00ff', fetchImpl: fakeGeo({ road: '어떤길', house_number: '1' }) });
-    ck('동네 정보 없음 → 일반 이름', g4.source === 'fallback' && naming.isValidName(g4.name), g4);
-    const g5 = await naming.generateGroupName({ lat: 5.5555, lng: 6.6666, hash: 'ff00ff', fetchImpl: fakeGeo({}, 500) });
-    ck('지오코더 오류 → 일반 이름(가입은 막히지 않음)', g5.source === 'fallback' && naming.isValidName(g5.name), g5);
-    const g6 = await naming.generateGroupName({ hash: '00aa', isTaken: async () => false });
-    ck('위치 없음 → 일반 이름', g6.source === 'fallback' && naming.isValidName(g6.name), g6);
+    console.log('\n■ generateGroupName (위치를 쓰지 않는 일반 이름)');
+    const g1 = await naming.generateGroupName({ hash: 'abcdef012345' });
+    ck('네트워크 식별값 앞 4자리로 이름', g1.name === 'Wi-Fi 그룹 ABCD' && naming.isValidName(g1.name), g1);
+    const g2 = await naming.generateGroupName({ hash: 'abcdef012345', isTaken: async (n) => n === g1.name });
+    ck('이미 있는 이름이면 번호를 붙임', g2.name === 'Wi-Fi 그룹 ABCD 2', g2);
+    const g3 = await naming.generateGroupName({});
+    ck('식별값이 없어도 허용 형식', naming.isValidName(g3.name), g3);
     let n = 0; const takenAll = async () => (n++ < 20);
-    const g7 = await naming.generateGroupName({ hash: '00aa', isTaken: takenAll });
-    ck('이름이 계속 겹치면 번호를 붙여 유일하게', naming.isValidName(g7.name) && /\d$/.test(g7.name), g7);
-    const cnt = { n: 0 };
-    naming._cache.clear();
-    const countingFetch = async (...a) => { cnt.n++; return fakeGeo({ suburb: '서초동' })(...a); };
-    await naming.generateGroupName({ lat: 37.4912, lng: 127.0123, hash: 'a1', fetchImpl: countingFetch });
-    await naming.generateGroupName({ lat: 37.4914, lng: 127.0124, hash: 'a2', fetchImpl: countingFetch }); // 같은 3자리 반올림
-    ck('같은 구역 좌표는 캐시(외부 호출 1회)', cnt.n === 1, cnt);
-
-    console.log('\n■ LLM 다듬기 (켠 경우, 가짜 응답)');
-    const saved = { ...config.groupNaming };
-    config.groupNaming.llm = true; config.groupNaming.llmKey = 'test-key';
-    naming._cache.clear();
-    const mkFetch = (llmText) => async (url, opt) => {
-      if (String(url).includes('anthropic')) {
-        const body = JSON.parse(opt.body);
-        ck('LLM 요청에 좌표/주소 없음, 동네 이름만', /서초동/.test(body.messages[0].content) && !/37\.|127\./.test(body.messages[0].content), body.messages[0].content);
-        return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: llmText }] }) };
-      }
-      return fakeGeo({ suburb: '서초동' })();
-    };
-    const l1 = await naming.generateGroupName({ lat: 37.1, lng: 127.1, hash: 'b1', fetchImpl: mkFetch('서초 이웃 사랑방') });
-    ck('LLM 이름 채택', l1.source === 'llm' && l1.name === '서초 이웃 사랑방', l1);
-    naming._cache.clear();
-    const l2 = await naming.generateGroupName({ lat: 37.2, lng: 127.2, hash: 'b2', fetchImpl: mkFetch('씨발 마을') });
-    ck('LLM 이 나쁜 이름을 내면 무시하고 규칙 이름', l2.source === 'geocode' && l2.name.startsWith('서초동'), l2);
-    naming._cache.clear();
-    const l3 = await naming.generateGroupName({ lat: 37.3, lng: 127.3, hash: 'b3', fetchImpl: mkFetch('Hello!!! <script>') });
-    ck('LLM 출력은 정리 후 검증 (스크립트 문자 제거)', naming.isValidName(l3.name) && !/[<>!]/.test(l3.name), l3);
-    Object.assign(config.groupNaming, saved);
+    const g4 = await naming.generateGroupName({ hash: '00aa', isTaken: takenAll });
+    ck('이름이 계속 겹치면 번호를 붙여 유일하게', naming.isValidName(g4.name) && /\d$/.test(g4.name), g4);
+    let called = false;
+    const realFetch = global.fetch;
+    global.fetch = async (...a) => { called = true; return realFetch(...a); };
+    await naming.generateGroupName({ hash: 'a1b2c3', lat: 37.5, lng: 127.0 });
+    global.fetch = realFetch;
+    ck('외부(지도/AI) 호출 없음 — 위치를 밖으로 보내지 않음', called === false);
 
     console.log('\n■ API: POST /groups/join (이름 자동 생성)');
     const mk = async () => {
@@ -99,10 +63,8 @@ const fakeGeo = (address, status = 200) => async () => ({ ok: status === 200, st
     ck('보낸 name 은 무시됨', j.data.group.name !== '내가 정한 이름', j.data.group);
     ck('이름이 허용 형식', naming.isValidName(j.data.group.name), j.data.group);
     if (!had) ck('새 그룹은 created=true', j.data.created === true, j.data);
-    const bad = await api('POST', '/groups/join', { token: t1, json: { lat: 37.5 } });
-    ck('lat 만 보내면 400', bad.status === 400, bad);
-    const bad2 = await api('POST', '/groups/join', { token: t1, json: { lat: 999, lng: 0 } });
-    ck('범위 밖 좌표 400', bad2.status === 400, bad2);
+    const old = await api('POST', '/groups/join', { token: t1, json: { lat: 999, lng: 0 } });
+    ck('예전 앱이 보내는 좌표는 무시 (가입 상태 그대로 200)', old.status === 200 && old.data.group.name === j.data.group.name, old);
     const again = await api('POST', '/groups/join', { token: t1, json: {} });
     ck('이미 가입 → 200, 이름 불변', again.status === 200 && again.data.group.name === j.data.group.name, again.data);
     const t2 = await mk();

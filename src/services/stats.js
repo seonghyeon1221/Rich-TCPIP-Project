@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 15단계: 도우미 성공률(스탯), 업적 배지, 실시간 현황판, 동네 랭킹.
+ * 15단계: 도우미 성공률(스탯), 업적 배지, 실시간 현황판, 그룹 랭킹.
  *
  * 개인정보 원칙
  *  - 성공률/배지는 "내 활동 기록"에서 계산한 숫자뿐이다 (위치/채팅/실명 없음).
@@ -76,7 +76,7 @@ async function getHelperStats(userId) {
     weekHits,
     pointsEarned: Number(pts.earned),
     recent,
-    rating: await feedback.ratingOf(userId), // 도우미로서 받은 평균 별점 { average: 4.8 | null, count }
+    rating: await feedback.ratingOf(userId), // 받은 평균 별점 (도와주고 + 도움 받고 받은 것 모두) { average: 4.8 | null, count }
   };
 }
 
@@ -123,14 +123,15 @@ async function getMyStats(userId) {
 const STATUS_RANK = { in_progress: 0, accepted: 1, waiting: 2, completed: 3 };
 
 /**
- * 우리 동네(그룹)의 오늘 상황. 대기 / 진행 / 오늘 완료만 보여 준다.
+ * 우리 그룹의 오늘 상황. 대기 / 진행 / 오늘 완료만 보여 준다.
  *  - 제목과 요청자 닉네임은 "누구나 보는 대기 요청" 이거나 "내가 참여한 요청" 일 때만 (진행/완료된 남의 요청은 카테고리만)
  *  - 정확한 위치는 아예 주지 않는다
  */
 async function getBoard(ctx) {
   const [rows] = await pool.query(
     `SELECT r.id, r.title, r.status, r.reward_points, r.requester_id, r.helper_id, r.created_at, r.accepted_at, r.completed_at, r.expires_at,
-            c.code AS category_code, c.name AS category_name, rq.nickname AS rq_nickname
+            c.code AS category_code, c.name AS category_name, rq.nickname AS rq_nickname,
+            IF(rq.premium_until IS NOT NULL AND rq.premium_until > NOW(), rq.emoji, NULL) AS rq_emoji
        ${VISIBLE_FROM}
         AND (
               (r.status = 'waiting' AND r.expires_at > NOW()
@@ -180,6 +181,7 @@ async function getBoard(ctx) {
         completedAt: iso(r.completed_at),
         title: reveal ? r.title : null,
         requesterNickname: reveal ? r.rq_nickname : null,
+        requesterEmoji: reveal ? r.rq_emoji || null : null, // 프리미엄 이모티콘 (닉네임이 보일 때만)
         isMine: isRequester,
         isHelping: isHelper,
       };
@@ -201,7 +203,7 @@ async function getBoard(ctx) {
   };
 }
 
-// ---------------------------------------------------------------- 동네 랭킹
+// ---------------------------------------------------------------- 그룹 랭킹
 
 const PERIODS = {
   week: 'r.completed_at >= DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY)', // 이번 주 (월요일부터)
@@ -262,4 +264,41 @@ async function getRanking(ctx, period) {
   return { period, top: list.slice(0, 20), me, participants: list.length };
 }
 
-module.exports = { getHelperStats, publicStats, getBadges, getMyStats, getBoard, getRanking, BADGE_DEFS, PERIODS };
+// ---------------------------------------------------------------- 멤버 간략 프로필
+
+/**
+ * 같은 그룹 멤버의 간략 프로필 (닉네임을 누르면 보이는 카드). 닉네임은 DB 에서 유일하다.
+ *  - 지금 내 그룹의 멤버만 볼 수 있다. 그룹이 다르거나, 탈퇴/정지 계정이거나, 차단 관계(양방향)면 "없는 사람"과 같은 404.
+ *  - 보이는 것: 닉네임, 등급 이름, (프리미엄이면) 이모티콘, 도우미 성공률(공개 요약), 받은 평균 별점, 얻은 업적 배지.
+ *  - 실명·성별·user id·위치·포인트·후기 본문은 넣지 않는다.
+ */
+async function getMemberProfile(ctx, nickname) {
+  const [rows] = await pool.query(
+    `SELECT u.id, u.nickname, t.name AS tier_name,
+            (u.premium_until IS NOT NULL AND u.premium_until > NOW()) AS premium,
+            IF(u.premium_until IS NOT NULL AND u.premium_until > NOW(), u.emoji, NULL) AS emoji
+       FROM users u
+       JOIN group_members m ON m.user_id = u.id AND m.group_id = ?
+       LEFT JOIN membership_tiers t ON t.code = u.tier_code
+      WHERE u.nickname = ? AND u.status = 'active'
+        AND NOT EXISTS (
+          SELECT 1 FROM blocks b
+           WHERE (b.blocker_id = ? AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = ?))`,
+    [ctx.groupId, nickname, ctx.userId, ctx.userId]
+  );
+  const u = rows[0];
+  if (!u) return null;
+  const userId = Number(u.id);
+  const s = await getHelperStats(userId);
+  const badges = (await getBadges(userId, s)).filter((b) => b.earned).map(({ code, name, desc, icon }) => ({ code, name, desc, icon, earned: true }));
+  return {
+    nickname: u.nickname,
+    tier: Number(u.premium) === 1 ? '프리미엄' : u.tier_name || null,
+    emoji: u.emoji || null,
+    isMe: userId === ctx.userId,
+    stats: publicStats(s),
+    badges,
+  };
+}
+
+module.exports = { getHelperStats, publicStats, getBadges, getMyStats, getBoard, getRanking, getMemberProfile, BADGE_DEFS, PERIODS };

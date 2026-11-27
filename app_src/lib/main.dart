@@ -16,6 +16,7 @@ import 'services/push.dart';
 import 'services/realtime.dart';
 import 'services/store.dart';
 import 'theme.dart';
+import 'widgets/animated_emoji.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -128,6 +129,7 @@ class _RootGateState extends State<RootGate> with WidgetsBindingObserver {
   final AppState state = AppState();
   StreamSubscription<Map<String, dynamic>>? notiSub;
   StreamSubscription<Map<String, dynamic>>? chatSub;
+  StreamSubscription<void>? accountSub;
   bool _wasReady = false;
 
   @override
@@ -137,6 +139,7 @@ class _RootGateState extends State<RootGate> with WidgetsBindingObserver {
     state.addListener(syncRealtime);
     notiSub = Realtime.i.events.listen(showBanner);
     chatSub = Realtime.i.chatEvents.listen(showChatBanner);
+    accountSub = Realtime.i.accountChanges.listen((_) => state.loadMe()); // 팁 등으로 포인트가 바뀌면 바로 반영
     state.bootstrap();
   }
 
@@ -145,6 +148,7 @@ class _RootGateState extends State<RootGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     notiSub?.cancel();
     chatSub?.cancel();
+    accountSub?.cancel();
     state.removeListener(syncRealtime);
     Realtime.i.stop();
     state.dispose();
@@ -177,7 +181,10 @@ class _RootGateState extends State<RootGate> with WidgetsBindingObserver {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text('$from: $body'),
+        content: Text.rich(TextSpan(children: [
+          ...nameSpans({'nickname': from, 'emoji': e['fromEmoji']}, emojiSize: 16), // 보낸 사람 + 프리미엄 움짤
+          TextSpan(text: ': $body'),
+        ])),
         duration: const Duration(seconds: 4),
         action: SnackBarAction(
           label: '보기',
@@ -201,7 +208,14 @@ class _RootGateState extends State<RootGate> with WidgetsBindingObserver {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text('${n['title'] ?? ''}\n${n['body'] ?? ''}'),
+        // 새 요청 알림이면 올린 사람(닉네임 + 프리미엄 움짤)을 함께 보여 준다
+        content: n['actor'] is Map
+            ? Text.rich(TextSpan(children: [
+                TextSpan(text: '${n['title'] ?? ''}  ·  '),
+                ...nameSpans(asMap(n['actor']), emojiSize: 16),
+                TextSpan(text: '\n${n['body'] ?? ''}'),
+              ]))
+            : Text('${n['title'] ?? ''}\n${n['body'] ?? ''}'),
         duration: const Duration(seconds: 5),
         action: reqId == null
             ? null

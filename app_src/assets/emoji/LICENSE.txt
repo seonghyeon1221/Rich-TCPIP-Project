@@ -1,0 +1,6 @@
+이 폴더의 움직이는 이모티콘(*.webp)은 Google 의 Noto Emoji Animation 을 80px 로 줄이고 프레임을 솎아 만든 것입니다.
+
+원작: Noto Emoji Animation — Google (https://googlefonts.github.io/noto-emoji-animation/)
+라이선스: Creative Commons Attribution 4.0 International (CC BY 4.0)
+          https://creativecommons.org/licenses/by/4.0/
+변경 사항: 크기 축소(512px → 80px), 프레임 수 축소(최대 약 20장), 애니메이션 WebP 로 변환

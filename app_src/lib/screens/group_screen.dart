@@ -106,7 +106,7 @@ class _GroupScreenState extends State<GroupScreen> {
                     ),
                   ),
                 const SizedBox(height: Gap.lg),
-                _point(Icons.wifi_rounded, 'Wi-Fi 가 곧 그룹이에요', '동네 반경이 아니라, 같은 공유기에 연결된 사람끼리만 모여요.'),
+                _point(Icons.wifi_rounded, 'Wi-Fi 가 곧 그룹이에요', '같은 학교·회사라도 같은 공유기에 연결된 사람끼리만 모여요.'),
                 _point(Icons.swap_horiz_rounded, 'Wi-Fi 가 바뀌면 그룹도 바뀌어요', '집·학교·회사 Wi-Fi 마다 그룹이 따로 열리고 자동으로 전환돼요.'),
                 if (isNew)
                   _point(Icons.badge_outlined, '이름은 자동으로 정해져요', '위치를 허용하면 지역을 바탕으로, 아니면 일반 이름으로 만들어요. 내가 볼 이름은 나중에 바꿀 수 있어요.'),

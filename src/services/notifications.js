@@ -8,6 +8,9 @@ const push = require('./push');
 
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+// 새 요청 알림에는 올린 사람(닉네임 + 프리미엄 이모티콘)을 붙여, 앱 배너/알림함에서 "누가" 올렸는지 움짤과 함께 보여 준다.
+// 같은 그룹의 요청 목록에서 이미 보이는 정보라 새로 드러나는 것은 없다.
+const ACTOR_TYPES = ['request_created', 'request_favorite'];
 const toDto = (r) => ({
   id: Number(r.id),
   type: r.type,
@@ -16,7 +19,15 @@ const toDto = (r) => ({
   requestId: r.request_id === null ? null : Number(r.request_id),
   createdAt: iso(r.created_at),
   read: r.read_at !== null,
+  actor: ACTOR_TYPES.includes(r.type) && r.actor_nickname ? { nickname: r.actor_nickname, emoji: r.actor_emoji || null } : null,
 });
+// 알림 행 + 올린 사람 (요청 → 요청자). 프리미엄이 끝났으면 이모티콘은 null
+const NOTIF_SELECT = `SELECT n.id, n.user_id, n.type, n.request_id, n.title, n.body, n.created_at, n.read_at,
+       rq.nickname AS actor_nickname,
+       IF(rq.premium_until IS NOT NULL AND rq.premium_until > NOW(), rq.emoji, NULL) AS actor_emoji
+  FROM notifications n
+  LEFT JOIN help_requests hr ON hr.id = n.request_id
+  LEFT JOIN users rq ON rq.id = hr.requester_id`;
 
 // 저장 + (접속 중이면) 실시간 전달. 응답/알림에는 좌표·성별 같은 민감 정보를 넣지 않는다
 // 알림 id 는 연속 번호가 아니라 시간순 무작위 id (utils/ids.js) — 번호 공백으로 남의 알림(히든 카테고리 등)을 짐작하지 못하게
@@ -24,10 +35,7 @@ async function deliver(groupId, requestId, type, title, body, userIds) {
   if (!userIds.length) return 0;
   const rowsToInsert = userIds.map((uid) => [newId(), uid, type, requestId, title, body]);
   await pool.query('INSERT INTO notifications (id, user_id, type, request_id, title, body) VALUES ?', [rowsToInsert]);
-  const [rows] = await pool.query(
-    'SELECT id, user_id, type, request_id, title, body, created_at, read_at FROM notifications WHERE id IN (?)',
-    [rowsToInsert.map((r) => r[0])]
-  );
+  const [rows] = await pool.query(`${NOTIF_SELECT} WHERE n.id IN (?)`, [rowsToInsert.map((r) => r[0])]);
   let live = 0;
   for (const r of rows) live += hub.sendToUser(Number(r.user_id), groupId, { type: 'notification', notification: toDto(r) });
   // 앱이 꺼져 있거나 백그라운드인 기기에는 OS 푸시로도 알린다 (내용 없는 고정 문구만. 기다리지 않고 보냄)
@@ -138,9 +146,9 @@ const background = (promise) => { promise.catch((e) => console.error('[notify]',
 
 async function listNotifications(userId, { unreadOnly, limit, before }) {
   const [rows] = await pool.query(
-    `SELECT id, type, request_id, title, body, created_at, read_at FROM notifications
-      WHERE user_id = ?${unreadOnly ? ' AND read_at IS NULL' : ''}${before ? ' AND id < ?' : ''}
-      ORDER BY id DESC LIMIT ?`,
+    `${NOTIF_SELECT}
+      WHERE n.user_id = ?${unreadOnly ? ' AND n.read_at IS NULL' : ''}${before ? ' AND n.id < ?' : ''}
+      ORDER BY n.id DESC LIMIT ?`,
     before ? [userId, before, limit] : [userId, limit]
   );
   const [[c]] = await pool.query('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL', [userId]);

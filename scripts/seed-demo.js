@@ -6,7 +6,7 @@
  *   npm run demo:seed -- --clean         데모 데이터만 지우기
  *
  * 기준 계정이 "지금 들어가 있는 Wi-Fi 그룹(가장 최근에 접속한 그룹)" 에 넣는다:
- *  - 데모 이웃 5명 (그중 3명은 '지금 접속 중')
+ *  - 데모 멤버 5명 (그중 3명은 '지금 접속 중')
  *  - 요청: 대기 4건 / 내 요청(대기·수락 확인 대기·진행 중+채팅) / 내가 돕는 중(+채팅) / 완료(+후기, 포인트)
  *  - 이번 주 랭킹, 성공률, 받은 후기, 단골 도우미, 알림
  *  - 포인트 30,000P + 기프티콘 2장(사용 가능 / 사용 완료)
@@ -76,7 +76,7 @@ async function main() {
     await conn.query("DELETE FROM point_ledger WHERE user_id = ? AND reason = 'adjust' AND delta = 30000", [viewer.id]);
     if (cleanOnly) {
       await conn.commit();
-      console.log(`데모 데이터 삭제: 요청 ${removed.requests}건, 데모 이웃 ${removed.users}명의 기록`);
+      console.log(`데모 데이터 삭제: 요청 ${removed.requests}건, 데모 멤버 ${removed.users}명의 기록`);
       return;
     }
 
@@ -90,7 +90,7 @@ async function main() {
     );
     if (!grp) throw new Error(`'${viewerNick}' 이 가입한 그룹이 없습니다. 앱에서 그룹에 먼저 가입하세요.`);
 
-    // ---- 데모 이웃
+    // ---- 데모 멤버
     const users = {};
     for (const n of NEIGHBORS) {
       const ih = sha(`${TAG}:${n.nick}`);
@@ -167,20 +167,20 @@ async function main() {
     };
 
     const { 민지, 도윤, 서연, 하준, 지우 } = users;
-    // 1) 이웃들이 올린 대기 요청 (요청 탭 / 홈 '기다리는 중')
-    await make({ by: 민지, cat: 'carry', status: 'waiting', ago: 6, title: '택배 상자 3층까지 같이 들어 주실 분', desc: '무거운 생수 박스 2개예요. 5분이면 끝나요!' });
-    await make({ by: 도윤, cat: 'tech', status: 'waiting', ago: 18, title: '프린터 Wi-Fi 연결 좀 도와주세요', desc: '공유기 바꾼 뒤로 프린터가 안 잡혀요.' });
-    await make({ by: 서연, cat: 'lend', status: 'waiting', ago: 34, title: '우산 하나만 빌려주실 수 있나요', desc: '저녁에 바로 돌려드릴게요.' });
+    // 1) 멤버들이 올린 대기 요청 (요청 탭 / 홈 '기다리는 중')
+    await make({ by: 민지, cat: 'lend', status: 'waiting', ago: 6, title: 'C타입 충전기 30분만 빌려주세요', desc: '배터리 5%예요 ㅠㅠ 3층 라운지에 있어요.' });
+    await make({ by: 도윤, cat: 'tech', status: 'waiting', ago: 18, title: '공용 프린터 연결 좀 도와주세요', desc: '노트북에서 프린터가 안 잡혀요.' });
+    await make({ by: 서연, cat: 'lend', status: 'waiting', ago: 34, title: '우산 하나만 빌려주실 수 있나요', desc: '퇴근 전에 바로 돌려드릴게요.' });
     await make({ by: 지우, cat: 'study', status: 'waiting', ago: 52, title: '엑셀 VLOOKUP 10분만 알려주세요', desc: '과제 마감이 오늘이에요 ㅠㅠ' });
 
     // 2) 내 요청: 대기 / 도우미가 수락해서 내 확인 대기 / 진행 중(채팅)
-    await make({ by: V, cat: 'errand', status: 'waiting', ago: 12, title: '편의점에서 건전지 AA 4개 부탁해요', desc: '비용은 만나서 바로 드릴게요.' });
-    await make({ by: V, helper: 하준, cat: 'carry', status: 'accepted', confirmed: false, ago: 25, title: '분리수거 같이 내려가 주실 분', desc: '박스가 많아서 한 번에 못 들어요.' });
-    const myProg = await make({ by: V, helper: 민지, cat: 'lend', status: 'in_progress', confirmed: true, ago: 40, title: '드라이버 세트 잠깐 빌려주세요', desc: '선반 나사 조이는 데만 쓸게요.' });
+    await make({ by: V, cat: 'errand', status: 'waiting', ago: 12, title: '열람실 자리 10분만 봐주세요', desc: '전화 받고 금방 올게요. 창가 12번 자리예요.' });
+    await make({ by: V, helper: 하준, cat: 'lend', status: 'accepted', confirmed: false, ago: 25, title: '계산기 잠깐 빌려주실 분', desc: '시험 전에 공식 확인만 할게요.' });
+    const myProg = await make({ by: V, helper: 민지, cat: 'lend', status: 'in_progress', confirmed: true, ago: 40, title: 'HDMI 젠더 잠깐 빌려주세요', desc: '회의실 발표 때만 쓸게요.' });
     await chat(myProg, 민지, [
-      [민지, '안녕하세요! 드라이버 세트 가지고 있어요 🙂'],
-      [V, '감사합니다! 몇 호로 가면 될까요?'],
-      [민지, '1층 로비에서 만나요. 5분 뒤 괜찮으세요?'],
+      [민지, '안녕하세요! HDMI 젠더 가지고 있어요 🙂'],
+      [V, '감사합니다! 어디로 가면 될까요?'],
+      [민지, '2층 회의실 앞에서 만나요. 5분 뒤 괜찮으세요?'],
       [V, '네 바로 내려갈게요!'],
       [민지, '도착했어요. 파란 가방 들고 있어요'],
     ]);
@@ -188,18 +188,18 @@ async function main() {
     // 3) 내가 돕는 중 (채팅, 완료 QR 스캔 대기)
     const helping = await make({ by: 도윤, helper: V, cat: 'tech', status: 'in_progress', confirmed: true, ago: 30, title: '모니터 케이블 연결 봐 주실 분', desc: 'HDMI 를 꽂아도 화면이 안 나와요.' });
     await chat(helping, V, [
-      [도윤, '와주셔서 감사해요! 302호예요'],
+      [도윤, '와주셔서 감사해요! 302호 강의실이에요'],
       [V, '지금 올라가고 있어요'],
       [도윤, '문 열어 둘게요 🙏'],
     ]);
 
     // 4) 완료된 도움 (오늘 완료 / 성공률 / 받은 후기 / 랭킹)
-    const done1 = await make({ by: 서연, helper: V, cat: 'errand', status: 'completed', ago: 300, doneAgo: 240, title: '약국에서 소화제 사다 주실 분' });
-    const done2 = await make({ by: 지우, helper: V, cat: 'carry', status: 'completed', ago: 200, doneAgo: 150, title: '자전거 바람 넣는 것 도와주세요' });
+    const done1 = await make({ by: 서연, helper: V, cat: 'lend', status: 'completed', ago: 300, doneAgo: 240, title: '보조배터리 잠깐 빌려주실 분' });
+    const done2 = await make({ by: 지우, helper: V, cat: 'errand', status: 'completed', ago: 200, doneAgo: 150, title: '단체 사진 한 장만 찍어 주세요' });
     const done3 = await make({ by: V, helper: 민지, cat: 'study', status: 'completed', ago: 1500, doneAgo: 1440, title: '발표 자료 맞춤법 봐 주세요' });
-    // 이번 주 다른 이웃들 기록 (랭킹)
+    // 이번 주 다른 멤버들 기록 (랭킹)
     for (const [helper, by, d] of [[도윤, 서연, 2], [도윤, 지우, 3], [도윤, 하준, 4], [민지, 도윤, 2], [서연, 하준, 1], [하준, 서연, 5]]) {
-      await make({ by, helper, cat: 'errand', status: 'completed', ago: d * 1440 + 60, doneAgo: d * 1440, title: '장 본 짐 같이 옮겨 주세요' });
+      await make({ by, helper, cat: 'lend', status: 'completed', ago: d * 1440 + 60, doneAgo: d * 1440, title: '충전기 잠깐 빌려주세요' });
     }
     const review = (rid, from, to, rating, comment) => conn.query(
       'INSERT INTO reviews (request_id, reviewer_id, reviewee_id, rating, comment) VALUES (?, ?, ?, ?, ?)', [rid, from, to, rating, comment]);
@@ -215,8 +215,8 @@ async function main() {
     const notify = (title, body, ago, read = false) => conn.query(
       `INSERT INTO notifications (user_id, type, title, body, created_at, read_at) VALUES (?, 'demo', ?, ?, NOW() - INTERVAL ? MINUTE, ${read ? 'NOW()' : 'NULL'})`,
       [V, title, body, ago]);
-    await notify('새 도움 요청', "민지님이 '택배 상자 3층까지 같이 들어 주실 분' 을 올렸어요", 6);
-    await notify('도우미가 수락했어요', "하준님이 '분리수거 같이 내려가 주실 분' 을 돕겠대요. 수락할까요?", 20);
+    await notify('새 도움 요청', "민지님이 'C타입 충전기 30분만 빌려주세요' 를 올렸어요", 6);
+    await notify('도우미가 수락했어요', "하준님이 '계산기 잠깐 빌려주실 분' 을 돕겠대요. 수락할까요?", 20);
     await notify('새 후기', "지우님이 '친절하게 알려 주셔서 금방 끝났어요 👍' 후기를 남겼어요", 140);
 
     // 6) 포인트 + 기프티콘 2장 (교환 기록은 어제 날짜라 오늘 교환 횟수에는 안 잡힌다)
@@ -248,7 +248,7 @@ async function main() {
 
     await conn.commit();
     console.log(`데모 데이터 완료 → '${viewer.nickname}' 의 그룹 '${grp.name}'`);
-    console.log(`  이웃 ${NEIGHBORS.length}명(접속 중 ${NEIGHBORS.filter((n) => n.online).length}명), 요청 ${4 + 3 + 1 + 3 + 6}건, 후기 3개, 기프티콘 2장, 포인트 +30,000P, 다른 Wi-Fi 그룹 ${OTHER_GROUPS.length}개`);
+    console.log(`  멤버 ${NEIGHBORS.length}명(접속 중 ${NEIGHBORS.filter((n) => n.online).length}명), 요청 ${4 + 3 + 1 + 3 + 6}건, 후기 3개, 기프티콘 2장, 포인트 +30,000P, 다른 Wi-Fi 그룹 ${OTHER_GROUPS.length}개`);
     if (removed.requests) console.log(`  (이전 데모 요청 ${removed.requests}건은 지우고 다시 넣었어요)`);
   } catch (e) {
     await conn.rollback().catch(() => {});

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../services/api.dart';
 import '../services/location.dart';
+import '../services/realtime.dart';
 import '../theme.dart';
 
 /// 도움 요청 등록. 현재 위치로 등록되며, 정확한 위치는 도우미가 수락한 뒤에만 상대에게 보인다.
@@ -82,6 +83,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
       final d = description.text.trim();
       if (d.isNotEmpty) body['description'] = d;
       await Api.i.call('POST', '/requests', body: body);
+      Realtime.i.requestChanged(); // 홈 현황판·내 활동 목록에 바로 반영
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on LocationException catch (e) {
@@ -130,7 +132,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
               TextFormField(
                 controller: title,
                 maxLength: 100,
-                decoration: const InputDecoration(hintText: '예: 택배 대신 받아 주실 분'),
+                decoration: const InputDecoration(hintText: '예: C타입 충전기 30분만 빌려주세요'),
                 validator: (v) => (v == null || v.trim().length < 2) ? '2자 이상 입력해 주세요.' : null,
               ),
               const SizedBox(height: Gap.sm),
@@ -163,7 +165,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                     value: callFavorites,
                     onChanged: (v) => setState(() => callFavorites = v),
                     title: const Text('단골 도우미에게 먼저 알리기'),
-                    subtitle: Text('단골 $favoriteCount명에게 "단골 요청" 알림이 가요. 다른 이웃에게는 평소처럼 알려요.'),
+                    subtitle: Text('단골 $favoriteCount명에게 "단골 요청" 알림이 가요. 다른 멤버에게는 평소처럼 알려요.'),
                   ),
                 ),
               ],

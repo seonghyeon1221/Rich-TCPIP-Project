@@ -67,11 +67,11 @@ async function submitReview(ctx, id, { rating, comment }) {
   return getFeedback(ctx, id);
 }
 
-/** 내가 받은 후기 (도우미로서 받은 것만 평균에 쓰고, 본문은 본인에게만) */
+/** 내가 받은 평균 별점 — 도와주고 받은 별점과 도움 받고 받은 별점을 모두 합쳐 평균 (후기 본문은 본인에게만) */
 async function ratingOf(userId) {
   const [[r]] = await pool.query(
     `SELECT COUNT(*) AS n, AVG(rv.rating) AS avg
-       FROM reviews rv JOIN help_requests r ON r.id = rv.request_id AND r.helper_id = rv.reviewee_id
+       FROM reviews rv
       WHERE rv.reviewee_id = ?`,
     [userId]
   );

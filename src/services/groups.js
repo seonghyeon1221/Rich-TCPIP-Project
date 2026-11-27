@@ -73,9 +73,9 @@ async function getNetworkState(db, userId, net) {
  * 그룹 가입 (없으면 생성). 여러 번/동시에 호출해도 안전하다.
  * @returns {{ created: boolean, joined: boolean, group: {id, name, memberCount} }}
  */
-async function joinGroup(userId, net, loc) {
-  // 그룹 이름은 사용자가 정하지 않는다. 이 네트워크에 그룹이 아직 없을 때만, 위치(동네 단위) 기반으로 서버가 만든다.
-  // 네트워크 호출(역지오코딩)이 있을 수 있으므로 트랜잭션 밖에서 미리 계산한다.
+async function joinGroup(userId, net) {
+  // 그룹 이름은 사용자가 정하지 않는다. 이 네트워크에 그룹이 아직 없을 때만 서버가 일반 이름(Wi-Fi 그룹 XXXX)으로 만든다.
+  // 이름이 겹치는지 DB 를 보므로 트랜잭션 밖에서 미리 계산한다.
   let autoName = null;
   const [exist] = await pool.query('SELECT 1 FROM local_groups WHERE network_hash = ?', [net.hash]);
   if (!exist.length) {
@@ -84,7 +84,7 @@ async function joinGroup(userId, net, loc) {
       return r.length > 0;
     };
     try {
-      autoName = (await generateGroupName({ lat: loc && loc.lat, lng: loc && loc.lng, hash: net.hash, isTaken })).name;
+      autoName = (await generateGroupName({ hash: net.hash, isTaken })).name;
     } catch (_) {
       autoName = null;
     }
@@ -97,7 +97,7 @@ async function joinGroup(userId, net, loc) {
     let created = false;
     let [rows] = await conn.query('SELECT id, name FROM local_groups WHERE network_hash = ?', [net.hash]);
     if (!rows.length) {
-      const name = autoName || `이웃 모임 ${net.hash.slice(0, 4).toUpperCase()}`;
+      const name = autoName || `Wi-Fi 그룹 ${net.hash.slice(0, 4).toUpperCase()}`;
       try {
         await conn.query(
           'INSERT INTO local_groups (name, gateway_bssid, subnet_cidr, network_hash, created_by) VALUES (?, ?, ?, ?, ?)',

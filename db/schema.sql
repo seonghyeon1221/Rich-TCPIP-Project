@@ -237,6 +237,7 @@ CREATE TABLE IF NOT EXISTS qr_tokens (
   used_at    DATETIME NULL COMMENT 'NOT NULL 이면 사용 완료(재사용 불가)',
   requester_lat DECIMAL(9,6) NULL COMMENT '토큰 발급 시 요청자 GPS (완료 시 도우미와 근접 검증)',
   requester_lng DECIMAL(9,6) NULL,
+  wrong_count TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '틀린 코드를 낸 횟수 (5번이면 폐기 — 6자리 대입 방지)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_qr_hash (token_hash),

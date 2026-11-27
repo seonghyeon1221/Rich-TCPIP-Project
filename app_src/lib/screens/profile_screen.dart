@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../services/api.dart';
+import '../services/realtime.dart';
 import '../theme.dart';
 import '../widgets/animated_emoji.dart';
 import '../widgets/bell_button.dart';
@@ -85,11 +88,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     state.addListener(_onState);
     loadStats();
+    // 도움을 완료하거나 후기를 받으면 성공률·별점·배지가 바뀐다 → 바로 다시 불러온다
+    localSub = Realtime.i.localChanges.listen((_) {
+      if (mounted) loadStats();
+    });
+    sub = Realtime.i.events.listen((_) {
+      if (mounted) loadStats();
+    });
   }
+
+  StreamSubscription<int?>? localSub;
+  StreamSubscription<Map<String, dynamic>>? sub;
 
   @override
   void dispose() {
     state.removeListener(_onState);
+    localSub?.cancel();
+    sub?.cancel();
     super.dispose();
   }
 
@@ -145,7 +160,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     height: 56,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: AppColors.accentSoft, shape: BoxShape.circle),
-                    child: Text(initial, style: TextStyle(color: AppColors.accent, fontSize: 22, fontWeight: FontWeight.w700)),
+                    // 프리미엄 이모티콘이 있으면 첫 글자 대신 큰 움짤
+                    child: me['emoji'] is String && (me['emoji'] as String).isNotEmpty
+                        ? AnimatedEmoji(me['emoji'] as String, size: 32)
+                        : Text(initial, style: TextStyle(color: AppColors.accent, fontSize: 22, fontWeight: FontWeight.w700)),
                   ),
                   const SizedBox(width: Gap.lg),
                   Expanded(
@@ -187,7 +205,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     Expanded(
                       child: Text(
                         state.isMember
-                            ? '${group['name'] ?? ''}${group['memberCount'] != null ? '  ·  이웃 ${group['memberCount']}명' : ''}'
+                            ? '${group['name'] ?? ''}${group['memberCount'] != null ? '  ·  멤버 ${group['memberCount']}명' : ''}'
                             : '아직 그룹에 가입하지 않았어요',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -349,7 +367,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ListTile(
                           leading: GlowIcon(icon: Icons.favorite_rounded, size: 36, color: AppColors.danger),
                           title: const Text('단골 도우미'),
-                          subtitle: const Text('고마운 이웃을 저장하고 먼저 알려요'),
+                          subtitle: const Text('고마운 도우미를 저장하고 먼저 알려요'),
                           trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
                           onTap: () => state.isMember ? open(const FavoritesScreen()) : showLockedNotice(context, state),
                         ),

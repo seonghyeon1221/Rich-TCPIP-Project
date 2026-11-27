@@ -35,7 +35,7 @@ async function getSummary(db, userId) {
   const minPoints = await getNumber('exchange_min_points', 1000);
   const unit = await getNumber('exchange_unit_points', 100);
   const valueWon = await getNumber('point_value_won', 1);
-  const bonusPoints = await getNumber('ad_bonus_points', 10);
+  const bonusPoints = await getNumber('ad_bonus_points', 30);
   const bonusLimit = await getNumber('ad_bonus_daily_limit');
   const exLimit = await getNumber('exchange_daily_limit');
   const bonusUsed = await adBonusUsedToday(db, userId);
@@ -73,4 +73,10 @@ async function lockUser(conn, userId) {
   if (!rows.length) throw new HttpError(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.');
 }
 
-module.exports = { getBalance, adBonusUsedToday, exchangesToday, getSummary, listHistory, lockUser };
+/** 프리미엄 회원인지 (트랜잭션 안에서 사용자 행을 잠근 뒤 확인). 프리미엄은 교환·환전 전 광고 시청을 건너뛴다. */
+async function isPremium(db, userId) {
+  const [[u]] = await db.query('SELECT (premium_until IS NOT NULL AND premium_until > NOW()) AS p FROM users WHERE id = ?', [userId]);
+  return !!u && Number(u.p) === 1;
+}
+
+module.exports = { isPremium, getBalance, adBonusUsedToday, exchangesToday, getSummary, listHistory, lockUser };

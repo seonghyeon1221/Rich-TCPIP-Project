@@ -56,7 +56,7 @@ async function completeAd(userId, sessionToken) {
       if (used >= limit) {
         throw new HttpError(403, 'DAILY_AD_LIMIT', `오늘 광고 보너스(${limit}회)를 모두 받았습니다. 내일 0시에 초기화됩니다.`, { limit, used });
       }
-      bonus = await getNumber('ad_bonus_points', 10, conn);
+      bonus = await getNumber('ad_bonus_points', 30, conn);
     }
     let adId;
     try {

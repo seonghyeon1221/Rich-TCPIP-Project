@@ -6,6 +6,8 @@ import '../app_state.dart';
 import '../services/api.dart';
 import '../services/realtime.dart';
 import '../theme.dart';
+import '../widgets/animated_emoji.dart';
+import '../widgets/member_profile.dart';
 
 /// 요청자 ↔ 도우미 1:1 채팅 (요청 하나마다 하나).
 ///  - 상대가 보낸 메시지는 실시간(WebSocket)으로 받고, 연결이 끊겨 있으면 몇 초마다 새로 확인한다.
@@ -26,6 +28,8 @@ class _ChatScreenState extends State<ChatScreen> {
   final ScrollController scroll = ScrollController();
   List<Map<String, dynamic>> messages = [];
   String peerName = '';
+  String? peerEmoji; // 상대의 프리미엄 이모티콘 (없으면 null)
+  String? myEmoji; // 내 프리미엄 이모티콘
   bool canWrite = true;
   bool hasMore = false;
   bool loading = true;
@@ -84,6 +88,9 @@ class _ChatScreenState extends State<ChatScreen> {
   void applyRoom(Map<String, dynamic> res) {
     final peer = asMap(res['peer']);
     if ('${peer['nickname'] ?? ''}'.isNotEmpty) peerName = '${peer['nickname']}';
+    peerEmoji = peer['emoji'] is String && (peer['emoji'] as String).isNotEmpty ? peer['emoji'] as String : null;
+    final me = asMap(res['me']);
+    myEmoji = me['emoji'] is String && (me['emoji'] as String).isNotEmpty ? me['emoji'] as String : null;
     canWrite = res['canWrite'] == true;
   }
 
@@ -175,8 +182,10 @@ class _ChatScreenState extends State<ChatScreen> {
     return '$h:$m';
   }
 
-  Widget bubble(Map<String, dynamic> m) {
+  /// showEmoji: 같은 사람이 연달아 보낸 메시지 묶음의 마지막 말풍선에만 그 사람의 프리미엄 이모티콘을 붙인다
+  Widget bubble(Map<String, dynamic> m, {bool showEmoji = false}) {
     final mine = m['mine'] == true;
+    final emoji = showEmoji ? (mine ? myEmoji : peerEmoji) : null;
     final maxW = MediaQuery.of(context).size.width * 0.75;
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
@@ -186,6 +195,7 @@ class _ChatScreenState extends State<ChatScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (!mine && emoji != null) Padding(padding: const EdgeInsets.only(right: 4), child: AnimatedEmoji(emoji, size: 20)),
             if (mine) Padding(padding: const EdgeInsets.only(right: 6), child: Text(timeText(m['createdAt']), style: TextStyle(fontSize: 10, color: AppColors.inkSoft))),
             Flexible(
               child: Container(
@@ -204,6 +214,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
             if (!mine) Padding(padding: const EdgeInsets.only(left: 6), child: Text(timeText(m['createdAt']), style: TextStyle(fontSize: 10, color: AppColors.inkSoft))),
+            if (mine && emoji != null) Padding(padding: const EdgeInsets.only(left: 4), child: AnimatedEmoji(emoji, size: 20)),
           ],
         ),
       ),
@@ -218,7 +229,15 @@ class _ChatScreenState extends State<ChatScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(peerName.isEmpty ? '채팅' : peerName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            MemberTap( // 상대 닉네임을 누르면 간략 프로필
+              nickname: peerName,
+              child: peerName.isEmpty
+                  ? const Text('채팅', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))
+                  : Text.rich(
+                      TextSpan(children: nameSpans({'nickname': peerName, 'emoji': peerEmoji}, emojiSize: 18)),
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                    ),
+            ),
             if (widget.requestTitle.isNotEmpty)
               Text(widget.requestTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
           ],
@@ -259,7 +278,11 @@ class _ChatScreenState extends State<ChatScreen> {
                     if (i == reversed.length) {
                       return TextButton(onPressed: loadOlder, child: const Text('이전 대화 더 보기'));
                     }
-                    return bubble(reversed[i]);
+                    // reversed 는 최신이 앞. 바로 앞(i-1, 더 최근)이 같은 사람이면 묶음의 마지막이 아니다
+                    final m = reversed[i];
+                    final newer = i > 0 ? reversed[i - 1] : null;
+                    final lastOfRun = newer == null || (newer['mine'] == true) != (m['mine'] == true);
+                    return bubble(m, showEmoji: lastOfRun);
                   },
                 );
               }),

@@ -212,7 +212,7 @@ class _MainShellState extends State<MainShell> {
             state: widget.state,
             title: '도움 요청',
             icon: Icons.volunteer_activism_outlined,
-            description: '같은 Wi-Fi 그룹의 이웃에게 도움을 요청하고, 다른 사람의 요청을 도울 수 있어요.',
+            description: '같은 Wi-Fi 그룹 멤버에게 도움을 요청하고, 다른 사람의 요청을 도울 수 있어요.',
           ),
         // 상점은 가입 전에도 둘러볼 수 있다 (교환만 가입 후)
         ShopScreen(state: widget.state, version: shopVersion),

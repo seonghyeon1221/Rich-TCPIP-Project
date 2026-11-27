@@ -40,13 +40,16 @@ class _WifiGroupsScreenState extends State<WifiGroupsScreen> {
   }
 
   int? _gid;
+  int _gver = -1;
   void _onState() {
     if (!mounted) return;
-    if (_gid != state.groupId) load();
+    // Wi-Fi 가 바뀌었거나, 이 기기에서 그룹 이름을 바꾸거나 가입/나가기를 했으면 바로 다시 불러온다
+    if (_gid != state.groupId || _gver != state.groupsVersion) load();
   }
 
   Future<void> load() async {
     _gid = state.groupId;
+    _gver = state.groupsVersion;
     try {
       final r = await Api.i.call('GET', '/groups/mine');
       if (!mounted) return;
@@ -169,7 +172,7 @@ class _WifiGroupsScreenState extends State<WifiGroupsScreen> {
                   RaisedCard(
                     child: Column(
                       children: const [
-                        _Step(n: 1, title: 'Wi-Fi 에 연결하면 그룹이 열려요', body: '같은 Wi-Fi(같은 공유기)에 연결된 사람끼리만 한 그룹이 돼요. 거리나 동네 반경으로 묶지 않아요.'),
+                        _Step(n: 1, title: 'Wi-Fi 에 연결하면 그룹이 열려요', body: '같은 Wi-Fi(같은 공유기)에 연결된 사람끼리만 한 그룹이 돼요. 위치나 거리로 묶지 않아요.'),
                         _Step(n: 2, title: '처음 보는 Wi-Fi 면 새 그룹을 만들어요', body: '그 Wi-Fi 의 첫 멤버가 되면 그룹이 생기고, 나중에 연결한 사람은 가입만 하면 돼요.'),
                         _Step(n: 3, title: 'Wi-Fi 가 바뀌면 그룹도 바뀌어요', body: '집·학교·회사처럼 Wi-Fi 마다 그룹이 따로예요. 요청·채팅·랭킹도 그룹마다 분리돼요.'),
                         _Step(n: 4, title: '내 계정 정보는 모든 그룹에서 같아요', body: '닉네임·포인트·등급·프리미엄·기프티콘·후기는 계정에 저장돼요. 어느 그룹에서 모은 포인트든 어디서나 쓸 수 있어요.', last: true),

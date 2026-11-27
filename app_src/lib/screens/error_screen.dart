@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../services/store.dart';
 import '../widgets/server_dialog.dart';
 import '../widgets/ui.dart';
 
@@ -36,7 +37,7 @@ class ErrorScreen extends StatelessWidget {
               const SizedBox(height: 28),
               FilledButton(onPressed: state.bootstrap, child: const Text('다시 시도')),
               const SizedBox(height: 8),
-              OutlinedButton(onPressed: () => showServerDialog(context), child: const Text('서버 주소 설정')),
+              if (!Store.serverFixed) OutlinedButton(onPressed: () => showServerDialog(context), child: const Text('서버 주소 설정')),
               TextButton(onPressed: state.logout, child: const Text('로그아웃')),
             ],
           ),

@@ -347,6 +347,7 @@ class _ProductScreenState extends State<ProductScreen> {
   void toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
   Future<void> buy() async {
+    final premium = asMap(widget.state.me['premium'])['active'] == true; // 프리미엄은 광고 면제
     final price = (p['pricePoints'] as num).toInt();
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -365,7 +366,10 @@ class _ProductScreenState extends State<ProductScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(Gap.lg),
                 decoration: BoxDecoration(color: AppColors.card2, borderRadius: BorderRadius.circular(kControlRadius)),
-                child: Text('교환 전에 짧은 광고를 한 번 봐요. 광고 수익으로 기프티콘 비용을 마련해요.\n교환한 기프티콘은 취소·환불할 수 없어요.',
+                child: Text(
+                    premium
+                        ? '프리미엄 회원은 광고 없이 바로 교환돼요.\n교환한 기프티콘은 취소·환불할 수 없어요.'
+                        : '교환 전에 짧은 광고를 한 번 봐요. 광고 수익으로 기프티콘 비용을 마련해요.\n교환한 기프티콘은 취소·환불할 수 없어요.',
                     style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft, height: 1.55)),
               ),
               const SizedBox(height: Gap.xl),
@@ -373,7 +377,7 @@ class _ProductScreenState extends State<ProductScreen> {
                 children: [
                   Expanded(child: OutlinedButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('취소'))),
                   const SizedBox(width: Gap.sm),
-                  Expanded(flex: 2, child: FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('광고 보고 교환하기'))),
+                  Expanded(flex: 2, child: FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(premium ? '교환하기' : '광고 보고 교환하기'))),
                 ],
               ),
             ],
@@ -382,13 +386,17 @@ class _ProductScreenState extends State<ProductScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    final ad = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute<Map<String, dynamic>>(builder: (_) => const MockAdScreen(placement: 'exchange_gate')),
-    );
-    if (ad == null || ad['id'] == null || !mounted) return;
+    // 프리미엄은 광고 없이 바로 교환 (서버도 프리미엄이면 광고를 확인하지 않는다)
+    Map<String, dynamic>? ad;
+    if (!premium) {
+      ad = await Navigator.of(context).push<Map<String, dynamic>>(
+        MaterialPageRoute<Map<String, dynamic>>(builder: (_) => const MockAdScreen(placement: 'exchange_gate')),
+      );
+      if (ad == null || ad['id'] == null || !mounted) return;
+    }
     setState(() => busy = true);
     try {
-      final res = await Api.i.call('POST', '/shop/purchase', body: {'productId': p['id'], 'adLogId': ad['id']});
+      final res = await Api.i.call('POST', '/shop/purchase', body: {'productId': p['id'], if (ad != null) 'adLogId': ad['id']});
       widget.state.loadMe();
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(

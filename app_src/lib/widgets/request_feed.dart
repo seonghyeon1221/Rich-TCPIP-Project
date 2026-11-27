@@ -42,6 +42,7 @@ class _RequestFeedState extends State<RequestFeed> {
   int page = 1;
   int totalPages = 1;
   StreamSubscription<Map<String, dynamic>>? sub;
+  StreamSubscription<int?>? localSub;
   Timer? debounce;
 
   @override
@@ -55,11 +56,16 @@ class _RequestFeedState extends State<RequestFeed> {
         if (mounted && !loadingMore) load();
       });
     });
+    // 내가 이 기기에서 요청 상태를 바꾸면 바로 다시 불러온다 (넓은 화면에서 옆에 연 상세에서 바꿔도 목록이 즉시 반영)
+    localSub = Realtime.i.localChanges.listen((_) {
+      if (mounted && !loadingMore) load();
+    });
   }
 
   @override
   void dispose() {
     sub?.cancel();
+    localSub?.cancel();
     debounce?.cancel();
     super.dispose();
   }

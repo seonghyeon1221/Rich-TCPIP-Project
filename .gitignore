@@ -50,3 +50,6 @@ build/
 .agents/
 .claude/
 skills-lock.json
+
+# 실행 중인 서버의 프로세스 번호 (끄기 스크립트용)
+.server.pid

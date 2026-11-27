@@ -5,6 +5,7 @@ import '../screens/chat_screen.dart';
 import '../widgets/stat_widgets.dart';
 import 'api.dart';
 import 'nav.dart';
+import 'realtime.dart';
 
 /// 도우미가 내 요청을 수락하면 "OO님이 요청을 수락했습니다. 수락할까요?" 팝업을 띄운다.
 ///  - 수락 → 서버에 확인(confirm) → 1:1 채팅 화면으로 이동
@@ -89,11 +90,13 @@ class AcceptPrompt {
     try {
       if (accept) {
         await Api.i.call('POST', '/requests/$id/confirm');
+        Realtime.i.requestChanged(id);
         navKey.currentState?.push(MaterialPageRoute<void>(
           builder: (_) => ChatScreen(requestId: id, requestTitle: title, peerName: nickname),
         ));
       } else {
         await Api.i.call('POST', '/requests/$id/reject');
+        Realtime.i.requestChanged(id);
         _toast('거절했어요. 요청은 다시 다른 도우미를 기다려요.');
       }
       return true;

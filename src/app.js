@@ -18,11 +18,12 @@ const membershipRoutes = require('./routes/membership');
 const safetyRoutes = require('./routes/safety');
 const legalRoutes = require('./routes/legal');
 const shopRoutes = require('./routes/shop');
+const web = require('./web');
 
 function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(helmet());
+  app.use(helmet(web.helmetOptions)); // 웹 앱(Flutter)이 돌아가도록 조정한 보안 헤더 — src/web.js 참고
   app.use(devCors);
   app.use(express.json({ limit: '100kb' }));
 
@@ -34,6 +35,9 @@ function createApp() {
     });
     next();
   });
+
+  // 크롬용 웹 앱 (app/build/web 이 있을 때만). 정적 파일만 내주고, 없는 경로는 아래 API 로 넘어간다
+  web.mountWeb(app);
 
   app.use('/health', healthRoutes);
   app.use('/legal', rateLimit({ max: config.rate.normal }), legalRoutes);

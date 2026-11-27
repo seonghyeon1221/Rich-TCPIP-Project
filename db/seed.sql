@@ -20,21 +20,24 @@ INSERT INTO app_settings (setting_key, setting_value, description) VALUES
   ('exchange_ad_window_min',   '15',   '환전 전에 본 광고가 인정되는 시간(분)'),
   ('point_value_won',          '1',    '1포인트의 환산 금액(원)'),
   ('ad_min_watch_seconds',     '5',    '광고 시청 인정 최소 시간(초) — 모의 광고용. 실제 광고 SDK 는 보상형 광고 완료 콜백으로 대체'),
-  ('ad_bonus_points',          '10',   '보상형 광고 1회 시청 보너스 포인트'),
+  ('ad_bonus_points',          '30',   '보상형 광고 1회 시청 보너스 포인트'),
   ('ad_revenue_won_per_view',  '15',   '광고 1회 시청당 예상 수익(원) — 광고가 포인트 지급 비용을 충당하는지 확인용')
 -- 이미 있는 값은 덮어쓰지 않는다 (운영 중 조정한 값 보존, 설명만 갱신)
 ON DUPLICATE KEY UPDATE description = VALUES(description);
 
 -- 성별 제한(비공개) 카테고리와 남용 방지 기준값은 .env 에서 읽어 scripts/db-init.js 가 넣는다 (이 파일에는 두지 않음)
-INSERT INTO categories (code, name, required_gender, sort_order) VALUES
-  ('errand', '심부름',     NULL, 1),
-  ('study',  '학업/과제',  NULL, 2),
-  ('carry',  '짐 옮기기',  NULL, 3),
-  ('tech',   'IT/기기',    NULL, 4),
-  ('lend',   '물건 빌리기', NULL, 5),
-  ('etc',    '기타',       NULL, 99)
+-- 학교·회사 안에서 주고받는 가벼운 부탁용 (충전기 빌리기, 자리 잠깐 봐주기 등). 장보기·배달 같은 심부름은 다루지 않는다.
+-- carry(짐 옮기기)는 예전 카테고리라 숨김(is_active=0) — 지난 요청 기록이 참조하므로 지우지 않는다.
+-- errand 는 코드는 그대로 두고 '잠깐 부탁'으로 바꿨다 (기존 요청·알림 설정이 이어지도록).
+INSERT INTO categories (code, name, required_gender, sort_order, is_active) VALUES
+  ('lend',   '물건 빌리기', NULL, 1,  1),
+  ('errand', '잠깐 부탁',   NULL, 2,  1),
+  ('study',  '학업/업무',   NULL, 3,  1),
+  ('tech',   'IT/기기',     NULL, 4,  1),
+  ('carry',  '짐 옮기기',   NULL, 90, 0),
+  ('etc',    '기타',        NULL, 99, 1)
 ON DUPLICATE KEY UPDATE name = VALUES(name), required_gender = VALUES(required_gender),
-                        sort_order = VALUES(sort_order);
+                        sort_order = VALUES(sort_order), is_active = VALUES(is_active);
 
 -- 포인트 상점 상품 (일반 상품명. 공급사 계약 후 실제 상품 코드/이름으로 교체)
 -- 이미 있는 상품은 이름/가격/정렬만 갱신하고 active(판매 여부)는 운영 중 값을 보존한다

@@ -17,8 +17,17 @@ const PLANS = {
   year: { days: 365, priceKey: 'premium_price_year_won', fallback: 49000 },
 };
 
-// 이름 옆에 붙일 수 있는 이모티콘 (앱이 움직이는 버전으로 보여준다). 서버는 이 목록의 값만 저장한다
-const EMOJI_OPTIONS = ['🔥', '✨', '🌟', '💎', '👑', '🚀', '🌈', '🍀', '⚡', '🎉', '💖', '🦄'];
+// 이름 옆에 붙일 수 있는 이모티콘. 앱이 실제로 움직이는 움짤(Google Noto Animated Emoji, CC BY 4.0)로 보여 준다.
+// 모두 앱에 움짤 파일(app_src/assets/emoji/<코드>.webp)이 들어 있는 것만 넣는다. 서버는 이 목록의 값만 저장한다.
+// (예전 12개는 모두 포함 — 이미 고른 이모티콘이 그대로 유지된다)
+const EMOJI_CATEGORIES = [
+  { name: '반짝', items: ['🔥', '✨', '🌟', '💎', '👑', '🚀', '🌈', '⚡', '🎉', '💯', '🌞', '🌛'] },
+  { name: '표정', items: ['😀', '😂', '🥰', '😎', '🤩', '🥳', '😇', '🤔', '😴', '🤗', '😋', '🫡'] },
+  { name: '하트·손', items: ['💖', '❤️', '🫶', '👍', '👏', '🙌', '💪', '🙏', '👋', '✌️'] },
+  { name: '동물', items: ['🦄', '🐕', '🐱', '🐼', '🦊', '🐧', '🐥', '🐢', '🦋', '🐝'] },
+  { name: '기타', items: ['🍀', '☕', '👾', '🎶', '📚', '⚽', '🎂', '🌸'] },
+];
+const EMOJI_OPTIONS = EMOJI_CATEGORIES.flatMap((c) => c.items);
 
 const ORDER_NO_RE = /^[0-9a-f]{32}$/;
 
@@ -40,6 +49,7 @@ async function getInfo(userId) {
     emoji: active ? u.emoji : null,
     plans,
     emojiOptions: EMOJI_OPTIONS,
+    emojiCategories: EMOJI_CATEGORIES,
     mockPayment: config.payment.mock,
   };
 }
@@ -135,4 +145,4 @@ async function setEmoji(userId, emoji) {
   return getInfo(userId);
 }
 
-module.exports = { PLANS, EMOJI_OPTIONS, getInfo, checkout, confirm, setEmoji };
+module.exports = { PLANS, EMOJI_OPTIONS, EMOJI_CATEGORIES, getInfo, checkout, confirm, setEmoji };

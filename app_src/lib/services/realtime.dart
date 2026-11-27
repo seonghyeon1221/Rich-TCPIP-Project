@@ -25,6 +25,19 @@ class Realtime extends ChangeNotifier {
   final StreamController<Map<String, dynamic>> _chat = StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get chatEvents => _chat.stream;
 
+  /// 내가 이 기기에서 그룹 안의 데이터를 바꿨을 때 (요청 수락/확인/시작/완료/취소, 차단 해제, 랭킹 숨기기, 이모티콘 변경 등).
+  /// 내 행동에는 서버 알림이 오지 않으므로, 목록·홈·현황판·내 정보 화면이 이걸 듣고 바로 다시 불러온다.
+  // sync: 보낸 쪽 화면이 아직 처리 중(busy)일 때 바로 전달돼서, 자기 신호에는 중복으로 다시 불러오지 않을 수 있다
+  final StreamController<int?> _local = StreamController<int?>.broadcast(sync: true);
+  Stream<int?> get localChanges => _local.stream;
+  void requestChanged([int? requestId]) => _local.add(requestId);
+
+  /// 내 계정 정보(포인트·이모티콘·프리미엄 등)를 이 기기에서 바꿨을 때. 앱 최상단이 듣고 내 정보(/me)를 다시 불러온다
+  /// → 홈·내 정보의 포인트 같은 표시가 바로 바뀐다. (AppState 를 들고 있지 않은 위젯에서 쓰려고 둔 통로)
+  final StreamController<void> _account = StreamController<void>.broadcast();
+  Stream<void> get accountChanges => _account.stream;
+  void accountChanged() => _account.add(null);
+
   int unread = 0;
 
   /// 읽지 않은 1:1 채팅 메시지 개수 (내 활동 탭 배지용). 서버가 센 값을 쓰고, 실시간 메시지가 오면 하나씩 올린다.

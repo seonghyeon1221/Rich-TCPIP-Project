@@ -178,9 +178,13 @@ function handleConnection(ws, req) {
   ws.on('error', () => { /* close 에서 정리 */ });
 }
 
+// http 와 https 서버 양쪽에 붙일 수 있다. 연결 관리(wss·타이머)는 한 벌만 둔다.
 function attach(server) {
-  wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD, perMessageDeflate: false });
-  wss.on('connection', handleConnection);
+  const first = !wss;
+  if (first) {
+    wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD, perMessageDeflate: false });
+    wss.on('connection', handleConnection);
+  }
 
   server.on('upgrade', (req, socket, head) => {
     let pathname = '';
@@ -191,6 +195,7 @@ function attach(server) {
     }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
+  if (!first) return;
 
   // 끊긴 연결 정리 (30초마다 ping, 응답 없으면 종료)
   timers.push(setInterval(() => {

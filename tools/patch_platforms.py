@@ -115,6 +115,27 @@ def patch_firebase():
         print('[경고] Gradle 파일 형식이 달라 google-services 플러그인을 자동으로 추가하지 못했습니다. README 의 수동 설정을 따라 주세요.')
 
 
+def patch_web():
+    """크롬(웹) 탭 제목·설명을 앱 이름으로 (flutter create 기본값 rich_app 대신). 여러 번 실행해도 안전."""
+    p = root / 'web/index.html'
+    if not p.exists():
+        return
+    s = p.read_text(encoding='utf-8')
+    new = s.replace('<title>rich_app</title>', '<title>리치</title>')
+    new = new.replace('content="A new Flutter project."', 'content="같은 Wi-Fi 사람끼리 가볍게 돕는 앱"')
+    new = new.replace('name="apple-mobile-web-app-title" content="rich_app"', 'name="apple-mobile-web-app-title" content="리치"')
+    if new != s:
+        p.write_text(new, encoding='utf-8')
+    m = root / 'web/manifest.json'
+    if m.exists():
+        t = m.read_text(encoding='utf-8')
+        t2 = t.replace('"name": "rich_app"', '"name": "리치"').replace('"short_name": "rich_app"', '"short_name": "리치"')
+        if t2 != t:
+            m.write_text(t2, encoding='utf-8')
+    print('[ok] 웹 탭 제목: 리치')
+
+
 patch_android()
 patch_ios()
 patch_firebase()
+patch_web()

@@ -196,15 +196,18 @@ async function main() {
     r = await boardOf(D);
     check('그룹 미가입자는 403', r.status === 403 && errCode(r) === 'NOT_GROUP_MEMBER', r.data);
 
-    section('5. 동네 랭킹');
+    section('5. 그룹 랭킹');
     const rankOf = async (u, period = 'all') => api('GET', `/groups/ranking?period=${period}`, { token: u.token });
     const pick = (rr, nick) => rr.data.top.find((x) => x.nickname === nick);
+    // 그룹에 테스트 밖의 실제 기록이 있어도 통과하도록 절대 순위 대신 "횟수에 맞는 순위인가"를 본다 (동점은 같은 순위, 숨긴 사람 때문에 틈이 생기지 않음)
+    const above = (rr, count) => rr.data.top.filter((x) => x.count > count).length;
+    const rankOk = (rr, nick) => { const e = pick(rr, nick); return !!e && e.rank === 1 + above(rr, e.count); };
     r = await rankOf(B);
-    check('B 가 보는 전체 랭킹: B 1위 3건(isMe), C 2위 1건', r.status === 200 && pick(r, B.nickname) && pick(r, B.nickname).rank === 1 && pick(r, B.nickname).count === 3 && pick(r, B.nickname).isMe === true && pick(r, C.nickname).rank === 2 && pick(r, C.nickname).count === 1, r.data);
-    check('내 순위(me) 가 같이 옴', r.data.me.rank === 1 && r.data.me.count === 3 && r.data.me.hidden === false, r.data.me);
+    check('B 가 보는 전체 랭킹: B 3건(isMe), C 1건, 횟수 순서대로', r.status === 200 && rankOk(r, B.nickname) && pick(r, B.nickname).count === 3 && pick(r, B.nickname).isMe === true && rankOk(r, C.nickname) && pick(r, C.nickname).count === 1 && pick(r, C.nickname).rank > pick(r, B.nickname).rank, r.data);
+    check('내 순위(me) 가 같이 옴', r.data.me.rank === pick(r, B.nickname).rank && r.data.me.count === 3 && r.data.me.hidden === false, r.data.me);
     check('랭킹에는 닉네임/횟수만 (id 없음)', !/"(id|userId|user_id)"/.test(JSON.stringify(r.data)), r.data);
     r = await rankOf(A);
-    check('A(여성)가 보는 랭킹: C 는 비공개 카테고리 2건 포함 3건 → B 와 동점 1위', pick(r, C.nickname).count === 3 && pick(r, C.nickname).rank === 1 && pick(r, B.nickname).rank === 1, r.data.top);
+    check('A(여성)가 보는 랭킹: C 는 비공개 카테고리 2건 포함 3건 → B 와 동점', pick(r, C.nickname).count === 3 && rankOk(r, C.nickname) && pick(r, C.nickname).rank === pick(r, B.nickname).rank, r.data.top);
     check('도움 기록 없는 A 의 me: 순위 null, 0건', r.data.me.rank === null && r.data.me.count === 0, r.data.me);
     r = await rankOf(B, 'week');
     check('이번 주 랭킹: 오늘 완료한 C 가 들어 있음', r.status === 200 && pick(r, C.nickname) && pick(r, C.nickname).count >= 1, r.data);
@@ -223,10 +226,10 @@ async function main() {
     r = await api('GET', '/me', { token: B.token });
     check('내 정보에 hideFromRanking: true', r.data.hideFromRanking === true, r.data);
     r = await rankOf(A);
-    check('다른 사람(A)의 랭킹에서 B 가 사라지고, 순위는 남은 사람끼리 (C 1위)', !pick(r, B.nickname) && pick(r, C.nickname).rank === 1, r.data.top);
+    check('다른 사람(A)의 랭킹에서 B 가 사라지고, 순위는 남은 사람끼리', !pick(r, B.nickname) && rankOk(r, C.nickname), r.data.top);
     r = await rankOf(B);
-    check('B 본인에게는 me 로만 보임 (숨김 표시 + 순위 1)', r.data.me.hidden === true && r.data.me.rank === 1 && r.data.me.count === 3 && !pick(r, B.nickname), r.data);
-    check('숨긴 B 의 존재가 다른 사람의 순위 틈으로 새지 않음 (C 가 1위 또는 B 위가 아님)', pick(r, C.nickname).rank === 1, r.data.top);
+    check('B 본인에게는 me 로만 보임 (숨김 표시 + 내 순위)', r.data.me.hidden === true && r.data.me.rank === 1 + above(r, 3) && r.data.me.count === 3 && !pick(r, B.nickname), r.data);
+    check('숨긴 B 의 존재가 다른 사람의 순위 틈으로 새지 않음 (C 의 순위가 남은 사람 기준)', rankOk(r, C.nickname), r.data.top);
     await api('PUT', '/me/ranking-visibility', { token: B.token, json: { hidden: false } });
     r = await rankOf(A);
     check('다시 켜면 B 가 보임', !!pick(r, B.nickname), r.data.top);
@@ -239,7 +242,26 @@ async function main() {
     check('차단과 무관한 B 가 보는 랭킹에는 C 가 그대로', !!pick(r, C.nickname));
     r = await boardOf(A);
     check('차단한 C 가 도운 요청도 현황판에서 사라지지는 않음 (요청자는 A 본인이므로) — 대신 응답 형식은 정상', r.status === 200 && Array.isArray(r.data.items), r.data);
+    const profOf = async (u, nick) => api('GET', `/groups/profile?nickname=${encodeURIComponent(nick)}`, { token: u.token });
+    r = await profOf(A, C.nickname);
+    check('차단한 사람의 프로필은 404 (없는 사람과 같은 응답)', r.status === 404 && errCode(r) === 'NOT_FOUND', r.data);
     await pool.query('DELETE FROM blocks WHERE blocker_id = ?', [A.id]);
+
+    section('8. 멤버 간략 프로필 (닉네임을 누르면)');
+    r = await profOf(A, B.nickname);
+    const pf = r.data.profile;
+    check('같은 그룹 멤버 프로필 → 200, 성공률·별점·배지 포함', r.status === 200 && pf.nickname === B.nickname && pf.stats.hits === 3 && 'average' in pf.stats && 'rating' in pf.stats && Array.isArray(pf.badges), r.data);
+    check('얻은 배지만 (첫 도움 포함)', pf.badges.length > 0 && pf.badges.every((b) => b.earned === true) && pf.badges.some((b) => b.code === 'first_help'), pf.badges);
+    check('프로필에 id·실명·성별·포인트 없음', !/"(id|userId|user_id|realName|real_name|gender|pointsEarned)"/.test(JSON.stringify(r.data)), r.data);
+    check('남의 프로필은 isMe=false', pf.isMe === false);
+    r = await profOf(B, B.nickname);
+    check('내 프로필은 isMe=true', r.status === 200 && r.data.profile.isMe === true, r.data);
+    r = await profOf(A, 'nobody' + rnd(4));
+    check('없는 닉네임 → 404', r.status === 404, r.data);
+    r = await api('GET', '/groups/profile', { token: A.token });
+    check('nickname 없이 → 400', r.status === 400 && errCode(r) === 'VALIDATION', r.data);
+    r = await profOf(D, B.nickname);
+    check('그룹 미가입자는 403', r.status === 403, r.data);
 
     ok = true;
   } finally {

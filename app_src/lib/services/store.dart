@@ -13,14 +13,30 @@ class Store {
   /// iOS 시뮬레이터/크롬은 Mac 과 네트워크를 공유하므로 127.0.0.1 로 Mac 의 서버에 접속된다.
   /// 안드로이드 에뮬레이터에서 127.0.0.1 은 에뮬레이터 자신이라서, Mac(호스트)을 가리키는 10.0.2.2 를 쓴다.
   /// 실제 폰은 서버 PC 의 같은 Wi-Fi IP (예: http://192.168.0.10:3000) 로 바꿔야 한다.
-  static String get defaultServerUrl =>
-      (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ? 'http://10.0.2.2:3000' : 'http://127.0.0.1:3000';
+  /// 웹: 서버가 내준 페이지(https://서버IP:3443 등)로 열렸으면 그 주소가 곧 서버 주소다 → 아무것도 입력하지 않고 바로 쓴다.
+  ///     개발용 `flutter run -d chrome`(localhost 의 다른 포트)일 때만 127.0.0.1:3000 을 쓴다.
+  static String get defaultServerUrl {
+    if (kIsWeb) {
+      final b = Uri.base;
+      final local = b.host == 'localhost' || b.host == '127.0.0.1';
+      final servedByServer = b.port == 3000 || b.port == 3443 || !local;
+      return servedByServer ? b.origin : 'http://127.0.0.1:3000';
+    }
+    return defaultTargetPlatform == TargetPlatform.android ? 'http://10.0.2.2:3000' : 'http://127.0.0.1:3000';
+  }
 
   static Future<void> init() async {
     _p = await SharedPreferences.getInstance();
   }
 
-  static String get serverUrl => _p.getString('serverUrl') ?? defaultServerUrl;
+  /// 웹에서 서버가 내준 페이지로 열린 경우 — 서버 주소가 정해져 있으므로 "서버 주소 설정"을 보여 주지 않는다
+  static bool get serverFixed => kIsWeb && defaultServerUrl != 'http://127.0.0.1:3000';
+
+  /// 웹에서 서버가 내준 페이지로 열렸으면 저장된 값보다 페이지 주소를 우선한다 (서버 IP 가 바뀌어도 그 주소로 열면 그대로 동작)
+  static String get serverUrl {
+    if (serverFixed) return defaultServerUrl;
+    return _p.getString('serverUrl') ?? defaultServerUrl;
+  }
 
   static Future<void> setServerUrl(String v) async {
     await _p.setString('serverUrl', v);

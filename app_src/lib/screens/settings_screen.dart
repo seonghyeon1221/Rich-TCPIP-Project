@@ -208,10 +208,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       title: const Text('서버 주소'),
                       subtitle: Text(Store.serverUrl),
                       trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
-                      onTap: () async {
-                        await showServerDialog(context);
-                        refresh();
-                      },
+                      onTap: Store.serverFixed // 크롬으로 서버 주소에서 열었으면 바꿀 수 없다 (그 주소가 곧 서버)
+                          ? null
+                          : () async {
+                              await showServerDialog(context);
+                              refresh();
+                            },
                     ),
                   ],
                 ),

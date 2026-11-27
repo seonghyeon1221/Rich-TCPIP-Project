@@ -12,6 +12,7 @@ import '../widgets/animated_emoji.dart';
 import '../widgets/code_input_dialog.dart';
 import '../widgets/edit_request_dialog.dart';
 import '../widgets/feedback_card.dart';
+import '../widgets/member_profile.dart';
 import '../widgets/report_dialog.dart';
 import '../widgets/request_widgets.dart';
 import '../widgets/stat_widgets.dart';
@@ -46,10 +47,17 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     sub = Realtime.i.events.listen((n) {
       if ((n['requestId'] as num?)?.toInt() == widget.requestId && mounted) load();
     });
+    // 다른 곳(수락 확인 팝업 등)에서 이 요청을 바꾼 경우에도 바로 반영. 이 화면 자신이 보낸 신호면 이미 load() 하므로 건너뛴다
+    localSub = Realtime.i.localChanges.listen((id) {
+      if (id == widget.requestId && mounted && !busy) load();
+    });
   }
+
+  StreamSubscription<int?>? localSub;
 
   @override
   void dispose() {
+    localSub?.cancel();
     sub?.cancel();
     super.dispose();
   }
@@ -86,6 +94,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     setState(() => busy = true);
     try {
       await run();
+      Realtime.i.requestChanged(widget.requestId); // 목록·홈 화면도 바로 갱신 (내 행동에는 서버 알림이 오지 않는다)
       if (done != null) toast(done);
     } on LocationException catch (e) {
       toast(e.message);
@@ -208,6 +217,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     try {
       final res = await Api.i.call('POST', '/blocks', body: {'requestId': widget.requestId});
       messengerKey.currentState?.showSnackBar(SnackBar(content: Text(res['created'] == false ? '이미 차단한 사람이에요.' : '차단했어요.')));
+      Realtime.i.requestChanged(widget.requestId); // 차단한 사람의 요청은 목록에서 빠진다
       if (mounted) Navigator.of(context).pop();
       return;
     } on ApiException catch (e) {
@@ -222,7 +232,10 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     final done = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(builder: (_) => CompletionQrScreen(requestId: widget.requestId)),
     );
-    if (done == true) toast('도움이 완료됐어요. 고맙습니다!');
+    if (done == true) {
+      toast('도움이 완료됐어요. 고맙습니다!');
+      Realtime.i.requestChanged(widget.requestId);
+    }
     await load();
   }
 
@@ -275,6 +288,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     try {
       final res = await Api.i.call('POST', '/requests/${widget.requestId}/repost');
       final id = (asMap(res['request'])['id'] as num?)?.toInt();
+      Realtime.i.requestChanged(id);
       toast('같은 내용으로 다시 올렸어요.');
       if (id != null && mounted) {
         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RequestDetailScreen(requestId: id)));
@@ -402,9 +416,10 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
   static const TextStyle valueStyle = TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w500);
 
   /// 정보 한 줄: 왼쪽 항목 이름(회색), 오른쪽 값
-  Widget infoRow(String label, String value, {List<InlineSpan>? spans, Color? color}) {
+  /// profileOf: 주면 이 줄을 눌러 그 사람의 간략 프로필(성공률·배지)을 볼 수 있다
+  Widget infoRow(String label, String value, {List<InlineSpan>? spans, Color? color, String? profileOf}) {
     final style = color == null ? valueStyle : valueStyle.copyWith(color: color, fontWeight: FontWeight.w600);
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -415,9 +430,11 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                 ? Text(value, textAlign: TextAlign.right, style: style)
                 : Text.rich(TextSpan(children: spans), textAlign: TextAlign.right, style: style),
           ),
+          if (profileOf != null) Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.inkMute),
         ],
       ),
     );
+    return profileOf == null ? row : MemberTap(nickname: profileOf, child: row);
   }
 
   @override
@@ -498,8 +515,8 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: Gap.md),
                     child: Column(
                       children: [
-                        infoRow('요청자', '', spans: nameSpans(rq)),
-                        if (helper != null) infoRow('도우미', '', spans: nameSpans(helper)),
+                        infoRow('요청자', '', spans: nameSpans(rq), profileOf: '${rq['nickname'] ?? ''}'),
+                        if (helper != null) infoRow('도우미', '', spans: nameSpans(helper), profileOf: '${helper['nickname'] ?? ''}'),
                         if (dist.isNotEmpty) infoRow('거리', dist),
                         infoRow('등록', clockText(r['createdAt']?.toString())),
                         if (status == 'waiting') infoRow('마감', '${clockText(r['expiresAt']?.toString())} (${remainingText(r['expiresAt']?.toString())})'),

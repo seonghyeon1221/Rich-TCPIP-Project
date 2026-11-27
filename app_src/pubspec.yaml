@@ -25,6 +25,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # 프리미엄 움짤 이모티콘 (Google Noto Emoji Animation, CC BY 4.0 — 80px 로 줄인 애니메이션 WebP). 파일 이름 = 이모지 코드포인트(16진수, '_' 로 연결)
+  assets:
+    - assets/emoji/
   fonts:
     - family: Pretendard
       fonts:

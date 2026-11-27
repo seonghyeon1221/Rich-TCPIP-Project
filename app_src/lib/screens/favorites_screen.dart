@@ -4,10 +4,11 @@ import '../app_state.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/animated_emoji.dart';
+import '../widgets/member_profile.dart';
 import '../widgets/stat_widgets.dart';
 import '../widgets/ui.dart';
 
-/// 단골 도우미: 도움을 받은 뒤 "단골 도우미로 저장"한 이웃. 새 요청을 올릴 때 먼저 알릴 수 있다.
+/// 단골 도우미: 도움을 받은 뒤 "단골 도우미로 저장"한 사람. 새 요청을 올릴 때 먼저 알릴 수 있다.
 class FavoritesScreen extends StatefulWidget {
   const FavoritesScreen({super.key});
 
@@ -79,11 +80,14 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                 Row(
                   children: [
                     Flexible(
-                      child: Text.rich(
-                        TextSpan(children: nameSpans(f)),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                      child: MemberTap(
+                        nickname: '${f['nickname'] ?? ''}',
+                        child: Text.rich(
+                          TextSpan(children: nameSpans(f)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                        ),
                       ),
                     ),
                     if (!active) ...[

@@ -45,7 +45,8 @@ router.post('/exchanges', requireAuth, rateLimit({ max: config.rate.strict }), a
   const b = body(req);
   if (b.type !== 'cash' && b.type !== 'gifticon') throw fail('type 은 cash|gifticon 중 하나여야 합니다.');
   const pts = num(b.points, 'points', { min: 1, max: 10_000_000, int: true });
-  const adLogId = num(b.adLogId, 'adLogId', { min: 1, max: Number.MAX_SAFE_INTEGER, int: true });
+  // 프리미엄은 광고 없이 가능하므로 adLogId 는 선택 (일반 회원이 빼면 서비스에서 403 AD_REQUIRED)
+  const adLogId = b.adLogId === undefined || b.adLogId === null ? null : num(b.adLogId, 'adLogId', { min: 1, max: Number.MAX_SAFE_INTEGER, int: true });
   res.status(201).json(await exchanges.createExchange(req.auth.userId, { type: b.type, pts, adLogId }));
 }));
 

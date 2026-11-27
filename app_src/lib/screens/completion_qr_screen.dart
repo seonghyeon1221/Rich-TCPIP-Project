@@ -108,7 +108,7 @@ class _CompletionQrScreenState extends State<CompletionQrScreen> {
           padding: const EdgeInsets.all(20),
           children: [
             Text(
-              '도움을 받았다면 도우미에게 이 QR 을 보여주세요.\n도우미가 스캔하면 완료 처리되고 도우미에게 포인트가 지급돼요.',
+              '도움을 받았다면 도우미에게 이 QR 을 보여주세요.\n카메라가 안 되면 아래 숫자 6자리를 불러 주세요.',
               textAlign: TextAlign.center,
               style: TextStyle(height: 1.5, color: AppColors.inkSoft),
             ),
@@ -140,17 +140,38 @@ class _CompletionQrScreenState extends State<CompletionQrScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: expired ? AppColors.danger : AppColors.accent),
               ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: expired
-                    ? null
-                    : () async {
-                        await Clipboard.setData(ClipboardData(text: t));
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('코드를 복사했어요. (카메라를 쓸 수 없을 때 도우미가 직접 입력)')));
-                      },
-                icon: const Icon(Icons.copy, size: 18),
-                label: const Text('코드 복사'),
+              const SizedBox(height: 16),
+              // 손으로 칠 수 있는 완료 코드 (숫자 6자리, 읽기 쉽게 3자리씩 띄움). 누르면 복사.
+              Center(
+                child: Opacity(
+                  opacity: expired ? 0.3 : 1,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: expired
+                        ? null
+                        : () async {
+                            await Clipboard.setData(ClipboardData(text: t));
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('코드를 복사했어요.')));
+                          },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      decoration: BoxDecoration(color: AppColors.card2, borderRadius: BorderRadius.circular(16)),
+                      child: Column(
+                        children: [
+                          Text('완료 코드', style: TextStyle(fontSize: 12, color: AppColors.inkSoft, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 4),
+                          Text(
+                            t.length == 6 ? '${t.substring(0, 3)} ${t.substring(3)}' : t,
+                            style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: 4, fontFeatures: [FontFeature.tabularFigures()]),
+                          ),
+                          const SizedBox(height: 2),
+                          Text('누르면 복사', style: TextStyle(fontSize: 11, color: AppColors.inkMute)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
             const SizedBox(height: 8),

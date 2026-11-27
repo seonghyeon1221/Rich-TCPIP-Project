@@ -207,7 +207,7 @@ async function main() {
     sockets.push(wsX.ws);
 
     const x1 = (await post(X, { title: T('완료 테스트 X1') })).data.request;
-    const dummy = 'a'.repeat(30);
+    const dummy = '000000'; // 형식은 맞는 완료 코드 (최소 시간 검사가 먼저 걸리는지 보려고)
     await accept(Y, x1.id);
     r = await api('POST', `/requests/${x1.id}/complete`, { token: Y.token, json: { token: dummy, ...NEAR } });
     check('시작 전(accepted)에는 완료 불가 → 409 INVALID_STATE', r.status === 409 && errCode(r) === 'INVALID_STATE', r.data);
@@ -231,9 +231,10 @@ async function main() {
     check('토큰 발급 위치 범위 이상 → 400', r.status === 400, r.data);
     r = await api('POST', `/requests/${x1.id}/qr`, { token: X.token, json: CITY });
     const qr1 = r.data.qr;
-    check('요청자가 토큰 발급 → 201 (원문, 만료 시각, 60초)', r.status === 201 && qr1.token.length >= 40 && qr1.ttlSeconds === 60 && Math.abs(Date.parse(qr1.expiresAt) - Date.now() - 60000) < 5000, r.data);
+    check('요청자가 완료 코드 발급 → 201 (숫자 6자리, 만료 시각, 60초)', r.status === 201 && /^\d{6}$/.test(qr1.token) && qr1.ttlSeconds === 60 && Math.abs(Date.parse(qr1.expiresAt) - Date.now() - 60000) < 5000, r.data);
     const [[pl]] = await pool.query('SELECT COUNT(*) AS n FROM qr_tokens WHERE token_hash = ?', [qr1.token]);
-    const [[hs]] = await pool.query('SELECT COUNT(*) AS n FROM qr_tokens WHERE token_hash = ?', [sha256(qr1.token)]);
+    const ch = (code, id = x1.id) => sha256(`${id}:${code}`); // 6자리는 요청끼리 겹칠 수 있어 요청 번호를 섞어 해시
+    const [[hs]] = await pool.query('SELECT COUNT(*) AS n FROM qr_tokens WHERE token_hash = ?', [ch(qr1.token)]);
     check('DB 에는 토큰 원문이 아니라 SHA-256 해시만 저장', Number(pl.n) === 0 && Number(hs.n) === 1, [pl, hs]);
     r = await api('POST', `/requests/${x1.id}/qr`, { token: X.token, json: CITY });
     const qr2 = r.data.qr;
@@ -259,23 +260,33 @@ async function main() {
     r = await complete(Y, { token: qr2.token, ...NEAR, method: 'bluetooth' });
     check('method 값 이상 → 400', r.status === 400, r.data);
     r = await complete(Y, { token: crypto.randomBytes(32).toString('base64url'), ...NEAR });
-    check('엉뚱한 토큰 → 400 INVALID_QR', r.status === 400 && errCode(r) === 'INVALID_QR', r.data);
+    check('예전 형식(긴 문자열) → 400 INVALID_QR', r.status === 400 && errCode(r) === 'INVALID_QR', r.data);
+    const wrong = (c) => String((Number(c) + 1) % 1000000).padStart(6, '0');
+    r = await complete(Y, { token: wrong(qr2.token), ...NEAR });
+    check('틀린 6자리 코드 → 400 INVALID_QR (코드는 아직 유효)', r.status === 400 && errCode(r) === 'INVALID_QR', r.data);
     r = await complete(Y, { token: qr2.token, ...FAR });
     check('요청자와 멀리(약 1.1km) 떨어진 곳에서 완료 → 409 NOT_NEARBY', r.status === 409 && errCode(r) === 'NOT_NEARBY' && r.data.error.maxDistanceM === 100, r.data);
-    const [[ut]] = await pool.query('SELECT used_at FROM qr_tokens WHERE token_hash = ?', [sha256(qr2.token)]);
+    const [[ut]] = await pool.query('SELECT used_at FROM qr_tokens WHERE token_hash = ?', [ch(qr2.token)]);
     check('위치 때문에 실패해도 토큰은 소모되지 않음', ut.used_at === null, ut);
-    await pool.query('UPDATE qr_tokens SET expires_at = NOW() - INTERVAL 1 SECOND WHERE token_hash = ?', [sha256(qr2.token)]);
+    await pool.query('UPDATE qr_tokens SET expires_at = NOW() - INTERVAL 1 SECOND WHERE token_hash = ?', [ch(qr2.token)]);
     r = await complete(Y, { token: qr2.token, ...NEAR });
     check('만료된 토큰 → 400 QR_EXPIRED', r.status === 400 && errCode(r) === 'QR_EXPIRED', r.data);
     r = await api('POST', `/requests/${x1.id}/qr`, { token: X.token, json: CITY });
+    const qrW = r.data.qr;
+    let last;
+    for (let i = 0; i < 5; i += 1) last = await complete(Y, { token: wrong(qrW.token), ...NEAR });
+    check('틀린 코드를 5번 내면 코드 폐기 → 400 QR_EXPIRED', last.status === 400 && errCode(last) === 'QR_EXPIRED', last.data);
+    r = await complete(Y, { token: qrW.token, ...NEAR });
+    check('폐기된 뒤에는 맞는 코드도 안 됨 (대입 방지)', r.status === 400 && errCode(r) === 'INVALID_QR', r.data);
+    r = await api('POST', `/requests/${x1.id}/qr`, { token: X.token, json: CITY });
     const qr3 = r.data.qr;
-    r = await complete(Y, { token: qr3.token, ...NEAR, method: 'nfc' });
-    check('가까운 위치 + 새 토큰 → 200 completed (NFC)', r.status === 200 && r.data.request.status === 'completed' && !!r.data.request.completedAt, r.data);
+    r = await complete(Y, { token: `${qr3.token.slice(0, 3)} ${qr3.token.slice(3)}`, ...NEAR, method: 'nfc' }); // 띄어 쓴 코드도 받는다
+    check('가까운 위치 + 새 코드(띄어 써도 됨) → 200 completed (NFC)', r.status === 200 && r.data.request.status === 'completed' && !!r.data.request.completedAt, r.data);
     const [[lg]] = await pool.query("SELECT note FROM help_logs WHERE request_id = ? AND to_status = 'completed'", [x1.id]);
     check('기록(help_logs)에 완료 방식 NFC', lg && lg.note === '완료 (NFC)', lg);
     const [[hc]] = await pool.query('SELECT total_help_count AS n FROM users WHERE id = ?', [Y.id]);
     check('도우미 누적 도움 횟수 +1', Number(hc.n) === 1, hc);
-    const [[ut3]] = await pool.query('SELECT used_at FROM qr_tokens WHERE token_hash = ?', [sha256(qr3.token)]);
+    const [[ut3]] = await pool.query('SELECT used_at FROM qr_tokens WHERE token_hash = ?', [ch(qr3.token)]);
     check('사용한 토큰은 사용 완료 처리', ut3.used_at !== null, ut3);
     const got = await (async () => {
       for (let i = 0; i < 25; i += 1) {

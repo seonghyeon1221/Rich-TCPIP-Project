@@ -244,7 +244,7 @@ async function main() {
     const nC = await waitFor(ws.C, (m) => m.type === 'notification' && m.notification.requestId === a1.id);
     const nB = await waitFor(ws.B, (m) => m.type === 'notification' && m.notification.requestId === a1.id);
     check('C(여), B(남) 는 공개 카테고리 새 요청 알림을 받음', !!nC && !!nB, [nC, nB]);
-    check('알림 내용: 유형/제목/본문/요청 id', nC.notification.type === 'request_created' && nC.notification.title === '새 도움 요청' && nC.notification.body.includes(T('편의점 심부름')) && nC.notification.body.includes('[심부름]') && nC.notification.read === false, nC);
+    check('알림 내용: 유형/제목/본문/요청 id', nC.notification.type === 'request_created' && nC.notification.title === '새 도움 요청' && nC.notification.body.includes(T('편의점 심부름')) && nC.notification.body.includes('[잠깐 부탁]') && nC.notification.read === false, nC);
     check('알림에 좌표/성별/요청자 정보 없음', !JSON.stringify(nC).toLowerCase().includes('gender') && !JSON.stringify(nC).includes('37.56') && !JSON.stringify(nC).includes('requester'), nC);
     await sleep(500);
     check('요청자 본인(A)에게는 알림 없음', notes(ws.A, 'request_created').length === 0, notes(ws.A));

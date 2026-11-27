@@ -52,7 +52,7 @@ async function getShop(userId) {
 
 /**
  * 기프티콘 교환: 포인트 차감 + 교환 기록(exchanges, 바로 paid) + 기프티콘 발급을 한 트랜잭션으로.
- * 조건은 기존 환전과 같다: 직전(N분 안) 시청한 exchange_gate 광고 1회, 하루 교환 횟수, 잔액.
+ * 조건은 기존 환전과 같다: 직전(N분 안) 시청한 exchange_gate 광고 1회(프리미엄은 면제), 하루 교환 횟수, 잔액.
  * 동시에 여러 번 눌러도 사용자 행 잠금(lockUser)으로 한 번씩만 처리된다.
  */
 async function purchase(userId, { productId, adLogId }) {
@@ -71,14 +71,20 @@ async function purchase(userId, { productId, adLogId }) {
     if (used >= limit) {
       throw new HttpError(403, 'DAILY_EXCHANGE_LIMIT', `기프티콘 교환은 하루 ${limit}번까지 할 수 있어요.`, { limit, used });
     }
-    const [ad] = await conn.query(
-      `SELECT a.id FROM ad_logs a
-        WHERE a.id = ? AND a.user_id = ? AND a.placement = 'exchange_gate'
-          AND a.created_at >= NOW() - INTERVAL ? MINUTE
-          AND NOT EXISTS (SELECT 1 FROM exchanges e WHERE e.ad_log_id = a.id)`,
-      [adLogId, userId, windowMin]
-    );
-    if (!ad.length) throw new HttpError(403, 'AD_REQUIRED', '교환하려면 먼저 광고를 시청해야 해요.');
+    // 프리미엄은 광고 없이 교환 (보낸 adLogId 는 쓰지 않아 그 광고가 소모되지 않는다)
+    const premium = await points.isPremium(conn, userId);
+    let usedAdId = null;
+    if (!premium) {
+      const [ad] = adLogId == null ? [[]] : await conn.query(
+        `SELECT a.id FROM ad_logs a
+          WHERE a.id = ? AND a.user_id = ? AND a.placement = 'exchange_gate'
+            AND a.created_at >= NOW() - INTERVAL ? MINUTE
+            AND NOT EXISTS (SELECT 1 FROM exchanges e WHERE e.ad_log_id = a.id)`,
+        [adLogId, userId, windowMin]
+      );
+      if (!ad.length) throw new HttpError(403, 'AD_REQUIRED', '교환하려면 먼저 광고를 시청해야 해요.');
+      usedAdId = adLogId;
+    }
 
     const price = Number(product.price_points);
     const balance = await points.getBalance(conn, userId);
@@ -89,7 +95,7 @@ async function purchase(userId, { productId, adLogId }) {
     const [ex] = await conn.query(
       `INSERT INTO exchanges (user_id, type, points, ad_log_id, status, amount_won, payout_ref, processed_at)
        VALUES (?, 'gifticon', ?, ?, 'paid', ?, ?, NOW())`,
-      [userId, price, adLogId, product.face_value_won, issued.code]
+      [userId, price, usedAdId, product.face_value_won, issued.code]
     );
     await conn.query("INSERT INTO point_ledger (user_id, delta, reason) VALUES (?, ?, 'exchange')", [userId, -price]);
     const [gi] = await conn.query(

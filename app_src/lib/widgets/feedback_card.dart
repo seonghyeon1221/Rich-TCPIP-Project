@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../services/api.dart';
+import '../services/realtime.dart';
 import '../theme.dart';
 import 'stat_widgets.dart';
 import 'ui.dart';
@@ -108,6 +109,7 @@ class _FeedbackCardState extends State<FeedbackCard> {
     setState(() => busy = true);
     try {
       final res = await call();
+      Realtime.i.requestChanged(widget.requestId); // 후기·단골 등으로 바뀐 숫자를 다른 화면도 바로 반영
       if (!mounted) return;
       setState(() => fb = asMap(res['feedback']));
       if (done != null) toast(done);
@@ -151,6 +153,7 @@ class _FeedbackCardState extends State<FeedbackCard> {
       () => Api.i.call('POST', '/requests/${widget.requestId}/tip', body: <String, dynamic>{'points': tip}),
       done: '팁을 전했어요.',
     );
+    Realtime.i.accountChanged(); // 내 포인트가 줄었으니 홈·내 정보의 포인트를 바로 갱신
   }
 
   Future<void> toggleFavorite(bool isFavorite) {

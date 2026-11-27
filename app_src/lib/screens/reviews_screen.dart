@@ -100,7 +100,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('도우미로 받은 평균 별점', style: TextStyle(fontSize: 12, color: AppColors.inkSoft, fontWeight: FontWeight.w700)),
+                                  Text('받은 평균 별점 (도와주고 + 도움 받고)', style: TextStyle(fontSize: 12, color: AppColors.inkSoft, fontWeight: FontWeight.w700)),
                                   const SizedBox(height: 2),
                                   Text(ratingText(rating), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
                                 ],

@@ -6,15 +6,17 @@ import '../app_state.dart';
 import '../services/api.dart';
 import '../services/realtime.dart';
 import '../theme.dart';
+import '../widgets/animated_emoji.dart';
 import '../widgets/bell_button.dart';
 import '../widgets/join_group.dart';
+import '../widgets/member_profile.dart';
 import '../widgets/ui.dart';
 import 'board_screen.dart';
 import 'create_request_screen.dart';
 import 'wifi_groups_screen.dart';
 
 /// 홈: "지금 연결된 Wi-Fi 그룹" 이 주인공.
-///  - 리치는 동네 반경이 아니라 같은 Wi-Fi 에 연결된 사람끼리만 모인다 → 맨 위에 지금 Wi-Fi 그룹과 접속 중 인원
+///  - 리치는 위치가 아니라 같은 Wi-Fi 에 연결된 사람끼리만 모인다 → 맨 위에 지금 Wi-Fi 그룹과 접속 중 인원
 ///  - 요청 목록은 '요청' 탭에만 둔다 (홈에는 요약과 바로가기만)
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.state, this.version = 0, required this.onOpenRequests});
@@ -34,6 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String? error;
   bool creating = false;
   StreamSubscription<Map<String, dynamic>>? sub;
+  StreamSubscription<int?>? localSub;
   Timer? debounce;
 
   AppState get state => widget.state;
@@ -49,6 +52,10 @@ class _HomeScreenState extends State<HomeScreen> {
         if (mounted) load(quiet: true);
       });
     });
+    // 내가 요청 상태를 바꾸면(수락/완료/취소 등) 현황판도 바로 갱신
+    localSub = Realtime.i.localChanges.listen((_) {
+      if (mounted) load(quiet: true);
+    });
   }
 
   @override
@@ -61,16 +68,21 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     state.removeListener(_onState);
     sub?.cancel();
+    localSub?.cancel();
     debounce?.cancel();
     super.dispose();
   }
 
   int? _lastGroupId;
+
+  int _lastGroupsVersion = 0;
   void _onState() {
     if (!mounted) return;
     // Wi-Fi 가 바뀌어 그룹이 달라졌으면 홈 내용을 새 그룹 것으로 다시 불러온다
-    if (state.groupId != _lastGroupId) {
+    // 그룹 이름을 바꾸거나 가입/나가기를 했어도(groupsVersion) 그룹 카드가 바로 바뀌게 다시 불러온다
+    if (state.groupId != _lastGroupId || state.groupsVersion != _lastGroupsVersion) {
       _lastGroupId = state.groupId;
+      _lastGroupsVersion = state.groupsVersion;
       load(quiet: true);
     } else {
       setState(() {});
@@ -81,6 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> load({bool quiet = false}) async {
     _lastGroupId = state.groupId;
+    _lastGroupsVersion = state.groupsVersion;
     if (!state.isMember) return; // 가입 전에는 그룹 정보를 불러오지 않는다 (잠금 화면)
     if (!quiet) setState(() => error = null);
     try {
@@ -173,12 +186,17 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Expanded(
                   child: _ActionTile(
-                    icon: Icons.add_rounded, color: AppColors.accent, title: '도움 요청', sub: '그룹 가입 후 사용 가능', onTap: locked, locked: true),
+                      icon: Icons.add_rounded, color: AppColors.accent, title: '도움 요청', sub: '그룹 가입 후 사용 가능', onTap: locked, locked: true),
                 ),
                 const SizedBox(width: Gap.sm),
                 Expanded(
                   child: _ActionTile(
-                    icon: Icons.volunteer_activism_rounded, color: AppColors.ok, title: '도와주기', sub: '그룹 가입 후 사용 가능', onTap: locked, locked: true),
+                      icon: Icons.volunteer_activism_rounded,
+                      color: AppColors.ok,
+                      title: '도와주기',
+                      sub: '그룹 가입 후 사용 가능',
+                      onTap: locked,
+                      locked: true),
                 ),
               ],
             ),
@@ -257,7 +275,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     icon: Icons.add_rounded,
                     color: AppColors.accent,
                     title: '도움 요청',
-                    sub: '이 Wi-Fi 이웃에게 부탁해요',
+                    sub: '같은 Wi-Fi 멤버에게 부탁해요',
                     onTap: creating ? null : create,
                   ),
                 ),
@@ -337,25 +355,29 @@ class _HomeScreenState extends State<HomeScreen> {
                   : Column(
                       children: [
                         for (final r in top)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: 10),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 28,
-                                  child: Text('${r['rank'] ?? ''}',
-                                      style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w700, color: AppColors.accent)),
-                                ),
-                                Avatar(name: '${r['nickname'] ?? ''}', size: 32),
-                                const SizedBox(width: Gap.md),
-                                Expanded(
-                                  child: Text('${r['nickname'] ?? ''}${r['emoji'] != null ? ' ${r['emoji']}' : ''}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w500)),
-                                ),
-                                Text('${r['count'] ?? 0}건', style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft)),
-                              ],
+                          MemberTap(
+                            // 누르면 간략 프로필
+                            nickname: '${r['nickname'] ?? ''}',
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: 10),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 28,
+                                    child: Text('${r['rank'] ?? ''}',
+                                        style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w700, color: AppColors.accent)),
+                                  ),
+                                  Avatar(name: '${r['nickname'] ?? ''}', size: 32, emoji: r['emoji'] as String?),
+                                  const SizedBox(width: Gap.md),
+                                  Expanded(
+                                    child: Text.rich(TextSpan(children: nameSpans(r)), // 프리미엄 이모티콘은 움직인다
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w500)),
+                                  ),
+                                  Text('${r['count'] ?? 0}건', style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft)),
+                                ],
+                              ),
                             ),
                           ),
                       ],
@@ -458,7 +480,10 @@ class _ActionTile extends StatelessWidget {
           const SizedBox(height: Gap.md),
           Text(title,
               style: TextStyle(
-                  fontSize: AppType.title, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: locked ? AppColors.inkMute : AppColors.ink)),
+                  fontSize: AppType.title,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  color: locked ? AppColors.inkMute : AppColors.ink)),
           const SizedBox(height: 2),
           Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft)),
         ],

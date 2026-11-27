@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../services/api.dart';
+import '../services/realtime.dart';
 import '../theme.dart';
 import '../widgets/request_widgets.dart';
 import '../widgets/ui.dart';
@@ -63,6 +64,7 @@ class _BlocksScreenState extends State<BlocksScreen> {
     if (ok != true || !mounted) return;
     try {
       await Api.i.call('DELETE', '/blocks/${b['ref']}');
+      Realtime.i.requestChanged(); // 그 사람의 요청·랭킹이 목록에 다시 보이게
       toast('차단을 해제했어요.');
     } on ApiException catch (e) {
       toast(e.message);

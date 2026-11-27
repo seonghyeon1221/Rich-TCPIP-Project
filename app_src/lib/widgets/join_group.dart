@@ -68,7 +68,7 @@ class _JoinSheetState extends State<_JoinSheet> {
             ),
             const SizedBox(height: Gap.sm),
             Text(
-              '가입하면 이 Wi-Fi 이웃과 도움 요청·도와주기, 랭킹을 함께할 수 있어요. 닉네임·포인트·등급·기프티콘은 계정에 저장돼 어느 그룹에서나 그대로예요.',
+              '가입하면 이 Wi-Fi 멤버와 도움 요청·도와주기, 랭킹을 함께할 수 있어요. 닉네임·포인트·등급·기프티콘은 계정에 저장돼 어느 그룹에서나 그대로예요.',
               style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft, height: 1.55),
             ),
             if (!isNew && group.isNotEmpty) ...[

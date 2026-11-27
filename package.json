@@ -28,7 +28,9 @@
     "groups:reset": "node scripts/reset-groups.js",
     "moderate": "node scripts/moderate.js",
     "test:step16": "node scripts/test-step16.js",
-    "demo:seed": "node scripts/seed-demo.js"
+    "demo:seed": "node scripts/seed-demo.js",
+    "test:all": "node scripts/test-all.js",
+    "web:build": "bash tools/setup_app.sh && cd app && flutter build web --release --no-web-resources-cdn --no-wasm-dry-run"
   },
   "engines": {
     "node": ">=18"

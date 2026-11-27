@@ -35,22 +35,27 @@ async function createExchange(userId, { type, pts, adLogId }) {
     if (used >= limit) {
       throw new HttpError(403, 'DAILY_EXCHANGE_LIMIT', `하루 환전 신청은 ${limit}번까지 가능합니다.`, { limit, used });
     }
-    // 이 사용자가 방금 시청한(최근 N분), 아직 환전에 쓰지 않은 exchange_gate 광고만 인정
-    const [ad] = await conn.query(
-      `SELECT a.id FROM ad_logs a
-        WHERE a.id = ? AND a.user_id = ? AND a.placement = 'exchange_gate'
-          AND a.created_at >= NOW() - INTERVAL ? MINUTE
-          AND NOT EXISTS (SELECT 1 FROM exchanges e WHERE e.ad_log_id = a.id)`,
-      [adLogId, userId, windowMin]
-    );
-    if (!ad.length) throw new HttpError(403, 'AD_REQUIRED', '환전하려면 먼저 광고를 시청해야 합니다.');
+    // 이 사용자가 방금 시청한(최근 N분), 아직 환전에 쓰지 않은 exchange_gate 광고만 인정. 프리미엄은 광고 면제
+    const premium = await points.isPremium(conn, userId);
+    let usedAdId = null;
+    if (!premium) {
+      const [ad] = adLogId == null ? [[]] : await conn.query(
+        `SELECT a.id FROM ad_logs a
+          WHERE a.id = ? AND a.user_id = ? AND a.placement = 'exchange_gate'
+            AND a.created_at >= NOW() - INTERVAL ? MINUTE
+            AND NOT EXISTS (SELECT 1 FROM exchanges e WHERE e.ad_log_id = a.id)`,
+        [adLogId, userId, windowMin]
+      );
+      if (!ad.length) throw new HttpError(403, 'AD_REQUIRED', '환전하려면 먼저 광고를 시청해야 합니다.');
+      usedAdId = adLogId;
+    }
 
     const balance = await points.getBalance(conn, userId);
     if (balance < pts) throw new HttpError(409, 'INSUFFICIENT_POINTS', '포인트가 부족합니다.', { balance });
 
     const [ins] = await conn.query(
       "INSERT INTO exchanges (user_id, type, points, ad_log_id, status, amount_won) VALUES (?, ?, ?, ?, 'pending', ?)",
-      [userId, type, pts, adLogId, pts * valueWon]
+      [userId, type, pts, usedAdId, pts * valueWon]
     );
     await conn.query("INSERT INTO point_ledger (user_id, delta, reason) VALUES (?, ?, 'exchange')", [userId, -pts]);
     const [[row]] = await conn.query('SELECT * FROM exchanges WHERE id = ?', [ins.insertId]);

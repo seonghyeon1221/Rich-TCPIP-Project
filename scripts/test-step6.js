@@ -178,34 +178,43 @@ async function main() {
     check('10분 지난 세션 → 400 AD_SESSION_EXPIRED', r.status === 400 && errCode(r) === 'AD_SESSION_EXPIRED', r.data);
     r = await api('POST', '/ads/complete', { token: B.token, json: { sessionId: forgeAd(B.id, 'banner') } });
     check('placement 가 이상한 세션 → 400', r.status === 400, r.data);
+    // 광고 보너스 포인트·하루 횟수는 운영 설정값을 읽어서 검사한다 (지금: 30P, 하루 3회)
+    const [[{ setting_value: bonusRaw }]] = await pool.query("SELECT setting_value FROM app_settings WHERE setting_key = 'ad_bonus_points'");
+    const [[{ setting_value: limitRaw }]] = await pool.query("SELECT setting_value FROM app_settings WHERE setting_key = 'ad_bonus_daily_limit'");
+    const BONUS = Number(bonusRaw);
+    const LIMIT = Number(limitRaw);
+    const base = await bal(B);
+    check(`광고 설정: 1회 ${BONUS}P, 하루 ${LIMIT}회 (요청: 30P × 3회)`, BONUS === 30 && LIMIT === 3, { BONUS, LIMIT });
     const used = forgeAd(B.id, 'reward_bonus');
     r = await api('POST', '/ads/complete', { token: B.token, json: { sessionId: used } });
     const bonusAdId = r.data.ad && r.data.ad.id;
-    check('충분히 시청한 세션 → 200, 보너스 +10P', r.status === 200 && r.data.ad.bonusPoints === 10 && r.data.ad.balance === 360 && r.data.ad.id > 0, r.data);
+    check(`충분히 시청한 세션 → 200, 보너스 +${BONUS}P`, r.status === 200 && r.data.ad.bonusPoints === BONUS && r.data.ad.balance === base + BONUS && r.data.ad.id > 0, r.data);
     const [[al]] = await pool.query('SELECT revenue_won, placement FROM ad_logs WHERE id = ?', [r.data.ad.id]);
     check('광고 수익(예상 15원)이 ad_logs 에 기록', Number(al.revenue_won) === 15 && al.placement === 'reward_bonus', al);
     r = await api('POST', '/ads/complete', { token: B.token, json: { sessionId: used } });
-    check('같은 세션 재사용 → 409 AD_ALREADY_USED, 포인트 그대로', r.status === 409 && errCode(r) === 'AD_ALREADY_USED' && (await bal(B)) === 360, r.data);
+    check('같은 세션 재사용 → 409 AD_ALREADY_USED, 포인트 그대로', r.status === 409 && errCode(r) === 'AD_ALREADY_USED' && (await bal(B)) === base + BONUS, r.data);
     const same = forgeAd(B.id, 'reward_bonus', { jti: rnd(16) });
     const racers = await Promise.all([1, 2, 3, 4].map(() => api('POST', '/ads/complete', { token: B.token, json: { sessionId: same } })));
     check('같은 세션을 동시에 4번 → 정확히 1번만 인정', racers.filter((x) => x.status === 200).length === 1, racers.map((x) => x.status));
-    check('→ 보너스는 1번분만 (총 370P)', (await bal(B)) === 370, await bal(B));
-    for (let i = 0; i < 3; i += 1) await api('POST', '/ads/complete', { token: B.token, json: { sessionId: forgeAd(B.id, 'reward_bonus') } });
+    check('→ 보너스는 1번분만', (await bal(B)) === base + 2 * BONUS, await bal(B));
+    for (let i = 0; i < LIMIT - 2; i += 1) await api('POST', '/ads/complete', { token: B.token, json: { sessionId: forgeAd(B.id, 'reward_bonus') } });
     r = await api('POST', '/ads/complete', { token: B.token, json: { sessionId: forgeAd(B.id, 'reward_bonus') } });
-    check('하루 5회 초과 → 403 DAILY_AD_LIMIT, 포인트 지급 없음', r.status === 403 && errCode(r) === 'DAILY_AD_LIMIT' && (await bal(B)) === 400 && (await ledgerCount(B.id, 'ad_bonus')) === 5, r.data);
+    check(`하루 ${LIMIT}회 초과 → 403 DAILY_AD_LIMIT, 포인트 지급 없음`, r.status === 403 && errCode(r) === 'DAILY_AD_LIMIT' && (await bal(B)) === base + LIMIT * BONUS && (await ledgerCount(B.id, 'ad_bonus')) === LIMIT, r.data);
     r = await api('GET', '/points', { token: B.token });
-    check('/points: 광고 보너스 사용 5/5', r.data.adBonus.usedToday === 5 && r.data.adBonus.dailyLimit === 5 && r.data.adBonus.pointsPerView === 10, r.data.adBonus);
+    check(`/points: 광고 보너스 사용 ${LIMIT}/${LIMIT}`, r.data.adBonus.usedToday === LIMIT && r.data.adBonus.dailyLimit === LIMIT && r.data.adBonus.pointsPerView === BONUS, r.data.adBonus);
     r = await api('POST', '/ads/complete', { token: B.token, json: { sessionId: forgeAd(B.id, 'exchange_gate') } });
-    check('환전용(exchange_gate) 광고는 한도와 별개이고 보너스 없음', r.status === 200 && r.data.ad.bonusPoints === 0 && r.data.ad.balance === 400, r.data);
+    check('환전용(exchange_gate) 광고는 한도와 별개이고 보너스 없음', r.status === 200 && r.data.ad.bonusPoints === 0 && r.data.ad.balance === base + LIMIT * BONUS, r.data);
     // 실제 흐름 한 번: start → 5초 시청 → complete
     r = await api('POST', '/ads/start', { token: C.token, json: { placement: 'reward_bonus' } });
     process.stdout.write('  (실제 광고 시청 5초 대기 중...)\n');
     await sleep(5500);
     const real = await api('POST', '/ads/complete', { token: C.token, json: { sessionId: r.data.ad.sessionId } });
-    check('실제 start → 5초 후 complete 흐름 → 200 +10P', real.status === 200 && real.data.ad.bonusPoints === 10 && (await bal(C)) === 10, real.data);
+    check(`실제 start → 5초 후 complete 흐름 → 200 +${BONUS}P`, real.status === 200 && real.data.ad.bonusPoints === BONUS && (await bal(C)) === BONUS, real.data);
 
     section('3. 환전 신청 (최소 포인트 / 단위 / 광고 필수 / 잔액 / 하루 1회)');
-    await pool.query("INSERT INTO point_ledger (user_id, delta, reason) VALUES (?, 1600, 'adjust')", [B.id]); // 도움을 많이 해서 2000P 쌓인 상황
+    // 위에서 요청 한도 때문에 모두 프리미엄으로 만들었는데, 프리미엄은 광고가 면제되므로 B 는 일반 회원으로 되돌린다
+    await pool.query('UPDATE users SET premium_until = NULL WHERE id = ?', [B.id]);
+    await pool.query("INSERT INTO point_ledger (user_id, delta, reason) VALUES (?, ?, 'adjust')", [B.id, 2000 - (await bal(B))]); // 도움을 많이 해서 2000P 쌓인 상황
     check('잔액 2000P 준비', (await bal(B)) === 2000);
     const gate = async (u = B, opts = {}) => {
       const x = await api('POST', '/ads/complete', { token: u.token, json: { sessionId: forgeAd(u.id, 'exchange_gate', opts) } });
@@ -216,7 +225,7 @@ async function main() {
     r = await ex(B, { type: 'bitcoin', points: 1000, adLogId: g });
     check('type 이상 → 400', r.status === 400, r.data);
     r = await ex(B, { type: 'cash', points: 1000 });
-    check('adLogId 없음 → 400', r.status === 400, r.data);
+    check('일반 회원이 광고 없이(adLogId 없음) → 403 AD_REQUIRED', r.status === 403 && errCode(r) === 'AD_REQUIRED', r.data);
     r = await ex(B, { type: 'cash', points: 1000.5, adLogId: g });
     check('points 소수 → 400', r.status === 400, r.data);
     r = await ex(B, { type: 'cash', points: 500, adLogId: g });
@@ -254,6 +263,14 @@ async function main() {
     check('내 환전 목록: 최신순 2건', r.status === 200 && r.data.exchanges.length === 2 && r.data.exchanges[0].id === winner.id, r.data);
     r = await api('GET', '/exchanges', { token: A.token });
     check('다른 사람의 환전 내역은 보이지 않음', r.data.exchanges.length === 0, r.data);
+
+    // 프리미엄은 광고 없이 환전 가능
+    await pool.query("INSERT INTO point_ledger (user_id, delta, reason) VALUES (?, 1000, 'adjust')", [C.id]);
+    await pool.query('UPDATE users SET premium_until = NOW() + INTERVAL 30 DAY WHERE id = ?', [C.id]);
+    r = await ex(C, { type: 'cash', points: 1000 });
+    check('★ 프리미엄은 광고 없이 환전 → 201', r.status === 201 && r.data.exchange && r.data.exchange.points === 1000, r.data);
+    const [[cEx]] = await pool.query('SELECT ad_log_id FROM exchanges WHERE user_id = ? ORDER BY id DESC LIMIT 1', [C.id]);
+    check('프리미엄 환전에는 광고 기록이 연결되지 않음 (ad_log_id NULL)', cEx && cEx.ad_log_id === null, cEx);
 
     section('4. 운영자 처리 (npm run exchanges) — 승인 / 지급 / 거절·환불');
     const run = (...args) => {

@@ -53,6 +53,9 @@ async function openRoom(ctx, requestId) {
     peerId,
     peerNickname: isRequester ? row.hp_nickname : row.rq_nickname,
     selfNickname: isRequester ? row.rq_nickname : row.hp_nickname,
+    // 프리미엄 이모티콘 (프리미엄이 끝났으면 null) — 채팅 상단과 말풍선 옆에 움짤로 보여 준다
+    peerEmoji: (isRequester ? row.hp_emoji : row.rq_emoji) || null,
+    selfEmoji: (isRequester ? row.rq_emoji : row.hp_emoji) || null,
     status: row.status,
     canWrite: WRITABLE.includes(row.status),
   };
@@ -81,7 +84,8 @@ async function listMessages(ctx, requestId, { after, before, limit }) {
   // 최신 쪽을 읽었으면 읽음 처리 ("이전 대화 더 보기"(before)는 읽음에 영향 없음)
   if (!before && rows.length) await unread.markRead(ctx.userId, room.requestId, Number(rows[rows.length - 1].id));
   return {
-    peer: { id: room.peerId, nickname: room.peerNickname },
+    peer: { id: room.peerId, nickname: room.peerNickname, emoji: room.peerEmoji },
+    me: { emoji: room.selfEmoji },
     canWrite: room.canWrite,
     status: room.status,
     messages: rows.map((m) => toDto(m, ctx.userId)),
@@ -122,7 +126,7 @@ async function sendMessage(ctx, requestId, rawBody) {
   await unread.markRead(ctx.userId, room.requestId, id); // 보낸 사람은 그 시점까지의 대화를 본 것
 
   // 상대에게 실시간 전달 (접속 중일 때). 앱을 꺼 둔 상대는 채팅방을 열 때 목록으로 받는다.
-  hub.sendToUser(room.peerId, ctx.groupId, { type: 'chat', requestId: room.requestId, from: room.selfNickname, message: { ...toDto(m, room.peerId) } });
+  hub.sendToUser(room.peerId, ctx.groupId, { type: 'chat', requestId: room.requestId, from: room.selfNickname, fromEmoji: room.selfEmoji, message: { ...toDto(m, room.peerId) } });
   push.sendToUsers([room.peerId], push.forChat(room.requestId, room.selfNickname)); // 앱이 꺼진 상대에게 OS 푸시 (본문은 싣지 않음)
   return toDto(m, ctx.userId);
 }

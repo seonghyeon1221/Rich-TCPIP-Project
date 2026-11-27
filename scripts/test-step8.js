@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const { pool, closePool } = require('../src/db');
 const PW = 'Test1234pw';
 const CONSENTS = (() => { const V = require('../src/legal/documents').VERSION; return { terms: V, privacy: V, location: V, age14: true, marketing: false }; })(); // 약관 동의(현재 버전) // 테스트 계정 공통 비밀번호
-const BASE = 'http://127.0.0.1:3000';
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:3000';
 let pass = 0, fail = 0;
 const ck = (n, c, d) => { if (c) { pass++; console.log('  ✅ ' + n); } else { fail++; console.log('  ❌ ' + n + (d ? '  → ' + JSON.stringify(d) : '')); } };
 const rnd = (n) => crypto.randomBytes(n).toString('hex');

@@ -316,7 +316,7 @@ async function main() {
     check('남성의 requested 에는 히든 요청 없음 (B1 만)', r.data.total === 1 && r.data.items[0].id === b1.id, titles(r));
 
     section('12. 동시 수락 경쟁 (정확히 한 명만 성공)');
-    r = await api('POST', '/requests', { token: A.token, json: { category: 'carry', title: T('경쟁 요청'), lat: CITY.lat, lng: CITY.lng } });
+    r = await api('POST', '/requests', { token: A.token, json: { category: 'lend', title: T('경쟁 요청'), lat: CITY.lat, lng: CITY.lng } });
     const race = r.data.request;
     const jobs = [];
     for (let i = 0; i < 6; i += 1) jobs.push(api('POST', `/requests/${race.id}/accept`, { token: B.token, json: EAST5K }));

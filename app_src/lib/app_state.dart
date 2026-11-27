@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'services/api.dart';
-import 'services/location.dart';
 import 'services/push.dart';
 
 enum Phase { loading, signedOut, needGroup, ready, error }
@@ -35,6 +34,10 @@ class AppState extends ChangeNotifier {
 
   /// 사용자가 직접 그룹에서 나왔는지 (나온 직후에는 "가입하시겠습니까?" 를 다시 묻지 않는다)
   bool justLeft = false;
+
+  /// 그룹 정보(이름·가입·나가기)를 이 기기에서 바꿀 때마다 1씩 오른다. 그룹 목록을 따로 불러 둔 화면(홈, 내 Wi-Fi 그룹)이
+  /// 이 값이 바뀌면 다시 불러와서, 저장을 누르자마자 바뀐 이름이 보이게 한다.
+  int groupsVersion = 0;
 
   /// 지금 연결된 Wi-Fi 그룹 (member 일 때만 값이 있다)
   Map<String, dynamic> get group => asMap(network['group']);
@@ -125,18 +128,12 @@ class AppState extends ChangeNotifier {
   }
 
   /// "그룹에 가입하시겠습니까?" → 예
-  /// 그룹 이름은 서버가 자동으로 정한다. 새 그룹을 만드는 경우에만 위치(동네 수준 이름 생성용, 저장되지 않음)를 보낸다.
+  /// 그룹 이름은 서버가 일반 이름(Wi-Fi 그룹 XXXX)으로 정한다. 위치는 보내지 않는다.
   Future<void> joinGroup() async {
     final body = <String, dynamic>{};
-    if (network['state'] == 'no_group') {
-      final loc = await LocationService.tryCurrent();
-      if (loc != null) {
-        body['lat'] = loc.lat;
-        body['lng'] = loc.lng;
-      }
-    }
     final res = await Api.i.call('POST', '/groups/join', body: body);
     network = {'state': 'member', 'group': res['group']};
+    groupsVersion++;
     _applyNetwork();
     unawaited(recheckNetwork()); // 가입 응답에는 '지금 접속 중' 인원이 없어서 한 번 더 확인해 채운다
   }
@@ -148,6 +145,7 @@ class AppState extends ChangeNotifier {
     justLeft = true;
     joinPromptShown = true;
     network = asMap(res['network']);
+    groupsVersion++;
     _applyNetwork();
     return (res['cancelledRequests'] as num?)?.toInt() ?? 0;
   }
@@ -156,6 +154,7 @@ class AppState extends ChangeNotifier {
   Future<void> setGroupAlias(String? name) async {
     final res = await Api.i.call('PUT', '/groups/alias', body: {'name': name});
     network = {...network, 'group': res['group']};
+    groupsVersion++;
     notifyListeners();
   }
 

@@ -57,6 +57,13 @@ const config = {
   devCors: process.env.DEV_CORS === '1' || (process.env.DEV_CORS !== '0' && (process.env.NODE_ENV || 'development') !== 'production'),
   port: int('PORT', 3000),
   host: process.env.HOST || '0.0.0.0',
+  // 크롬(웹)으로 같은 Wi-Fi 사람이 앱 설치 없이 들어오게: 서버가 Flutter 웹 빌드(app/build/web)를 함께 내준다.
+  // 다른 기기의 크롬은 https 에서만 위치·카메라를 허용하므로 자체 서명 인증서로 https 도 연다 (HTTPS_PORT=0 이면 끔).
+  web: {
+    dir: process.env.WEB_DIR || require('path').join(__dirname, '..', 'app', 'build', 'web'),
+    httpsPort: process.env.HTTPS_PORT === '0' ? 0 : int('HTTPS_PORT', 3443),
+    certDir: process.env.HTTPS_CERT_DIR || require('path').join(__dirname, '..', 'secrets'),
+  },
   db: {
     host: process.env.DB_HOST || '127.0.0.1',
     port: int('DB_PORT', 3306),
@@ -120,17 +127,6 @@ const config = {
     // 모의 결제(실제 돈 없이 프리미엄 활성화). 운영(NODE_ENV=production)에서는 MOCK_PAYMENT=1 을 명시하지 않으면 꺼진다.
     // 실제 서비스에서는 앱스토어/구글 결제 영수증 검증으로 대체해야 한다.
     mock: process.env.MOCK_PAYMENT === '1' || (process.env.MOCK_PAYMENT !== '0' && (process.env.NODE_ENV || 'development') !== 'production'),
-  },
-  groupNaming: {
-    // 그룹 이름 자동 생성: 좌표(소수 3자리로 뭉갠 값)를 역지오코딩해 '동네 이름'만 얻어 쓴다. 0 이면 항상 일반 이름(폴백) 사용.
-    geocode: process.env.GROUP_NAMING_GEOCODE !== '0',
-    nominatimUrl: process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org/reverse',
-    contact: process.env.GROUP_NAMING_CONTACT || 'dev',
-    timeoutMs: 3000,
-    // 선택: LLM 으로 동네 이름을 다듬기. 기본 꺼짐. 켜도 좌표는 보내지 않고 동네 이름만 보낸다.
-    llm: process.env.GROUP_NAMING_LLM === '1' && !!process.env.ANTHROPIC_API_KEY,
-    llmKey: process.env.ANTHROPIC_API_KEY || '',
-    llmModel: process.env.GROUP_NAMING_LLM_MODEL || 'claude-haiku-5-5',
   },
   limits: {
     requestCreatePerMin: reqInt('REQUEST_CREATE_LIMIT_PER_MIN'), // IP 당 도움 요청 등록 (도배 방지)

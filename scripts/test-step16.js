@@ -164,9 +164,9 @@ async function main() {
     check('후기를 받은 사람에게 알림', (await notifs(B, 'review_received', R1)) === 1 && (await notifs(A, 'review_received', R1)) === 1);
 
     r = await get(B, '/me/stats');
-    check('도우미 평균 별점 5.0 (1개)', r.status === 200 && r.data.stats.rating.average === 5 && r.data.stats.rating.count === 1, r.data.stats.rating);
+    check('받은 평균 별점 5.0 (1개)', r.status === 200 && r.data.stats.rating.average === 5 && r.data.stats.rating.count === 1, r.data.stats.rating);
     r = await get(A, '/me/stats');
-    check('요청자로 받은 별점은 도우미 평균에 안 들어감', r.data.stats.rating.average === null && r.data.stats.rating.count === 0, r.data.stats.rating);
+    check('요청자로 받은 별점도 평균에 들어감 (도와주고 + 도움 받고 모두)', r.data.stats.rating.average === 3 && r.data.stats.rating.count === 1, r.data.stats.rating);
     check('별점 배지는 아직 미획득 (후기 5개 필요)', r.data.badges.some((b) => b.code === 'top_rated' && b.earned === false), r.data.badges);
     r = await get(B, '/me/reviews');
     check('내가 받은 후기 목록: 본문은 있고 작성자 정보는 없음', r.status === 200 && r.data.items.length === 1 && r.data.items.some((x) => x.comment === '친절하고 빨랐어요' && x.role === 'helper')

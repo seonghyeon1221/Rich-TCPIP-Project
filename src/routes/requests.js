@@ -50,7 +50,7 @@ router.get('/chat-unread', asyncHandler(async (req, res) => {
   res.json(await require('../services/chatUnread').summary(req.ctx.userId));
 }));
 
-// 실시간 현황판: 우리 동네의 오늘 대기/진행/완료 현황. '/:id' 보다 먼저 등록해야 한다.
+// 실시간 현황판: 우리 그룹의 오늘 대기/진행/완료 현황. '/:id' 보다 먼저 등록해야 한다.
 router.get('/board', asyncHandler(async (req, res) => {
   res.json(await stats.getBoard(req.ctx));
 }));

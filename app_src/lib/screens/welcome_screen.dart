@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../services/store.dart';
 import '../theme.dart';
 import '../widgets/server_dialog.dart';
 import 'signup_screen.dart';
@@ -25,11 +26,13 @@ class WelcomeScreen extends StatelessWidget {
                 children: [
                   Align(
                     alignment: Alignment.centerRight,
-                    child: IconButton(
-                      tooltip: '서버 주소 설정',
-                      icon: Icon(Icons.settings_outlined, color: AppColors.inkMute),
-                      onPressed: () => showServerDialog(context),
-                    ),
+                    child: Store.serverFixed // 크롬으로 서버 주소에서 열었으면 설정할 필요가 없다
+                        ? const SizedBox(height: 48)
+                        : IconButton(
+                            tooltip: '서버 주소 설정',
+                            icon: Icon(Icons.settings_outlined, color: AppColors.inkMute),
+                            onPressed: () => showServerDialog(context),
+                          ),
                   ),
                   const Spacer(flex: 2),
                   Align(
@@ -43,12 +46,12 @@ class WelcomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: Gap.xxl),
                   Text(
-                    '같은 Wi-Fi 이웃끼리\n서로 돕고 포인트를 모아요',
+                    '같은 Wi-Fi 친구·동료끼리\n서로 돕고 포인트를 모아요',
                     style: TextStyle(fontSize: 28, height: 1.35, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.8),
                   ),
                   const SizedBox(height: Gap.md),
                   Text(
-                    '택배 대신 받기, 장보기, 잠깐 맡기기까지.\n가까운 이웃에게 부탁하고, 도와주면 포인트를 받아요.',
+                    '충전기·우산 빌리기, 자리 잠깐 봐주기처럼.\n같은 학교·회사 사람에게 가볍게 부탁하고, 도와주면 포인트를 받아요.',
                     style: TextStyle(fontSize: AppType.body, height: 1.6, color: AppColors.inkSoft),
                   ),
                   if (state.message != null) ...[

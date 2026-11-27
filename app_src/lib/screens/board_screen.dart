@@ -6,7 +6,9 @@ import '../app_state.dart';
 import '../services/api.dart';
 import '../services/realtime.dart';
 import '../theme.dart';
+import '../widgets/animated_emoji.dart';
 import '../widgets/bell_button.dart';
+import '../widgets/member_profile.dart';
 import '../widgets/request_widgets.dart';
 import '../widgets/ui.dart';
 import 'create_request_screen.dart';
@@ -27,7 +29,7 @@ String _hhmm(String? iso) {
   return '${_twoDigits(l.hour)}:${_twoDigits(l.minute)}';
 }
 
-/// 현황 탭: 우리 동네 "오늘의 현황판" + 동네 랭킹.
+/// 현황 탭: 우리 그룹 "오늘의 현황판" + 그룹 랭킹.
 /// 폰에서는 위쪽 탭(현황판 | 랭킹)으로, 넓은 화면에서는 왼쪽 현황판 + 오른쪽 랭킹 2열로 보여 준다.
 class BoardScreen extends StatefulWidget {
   const BoardScreen({super.key, required this.state, this.version = 0});
@@ -123,6 +125,7 @@ class _BoardViewState extends State<BoardView> {
   String? error;
   String filter = 'all'; // all | waiting | active | completed
   StreamSubscription<Map<String, dynamic>>? sub;
+  StreamSubscription<int?>? localSub;
   Timer? debounce;
   Timer? ticker;
 
@@ -136,6 +139,10 @@ class _BoardViewState extends State<BoardView> {
         if (mounted) load(quiet: true);
       });
     });
+    // 내가 이 기기에서 바꾼 것(수락·완료·취소 등)도 바로 반영
+    localSub = Realtime.i.localChanges.listen((_) {
+      if (mounted) load(quiet: true);
+    });
     // 알림을 놓쳤을 때를 위해 가끔 조용히 새로 불러온다
     ticker = Timer.periodic(const Duration(seconds: 45), (_) {
       if (mounted) load(quiet: true);
@@ -145,6 +152,7 @@ class _BoardViewState extends State<BoardView> {
   @override
   void dispose() {
     sub?.cancel();
+    localSub?.cancel();
     debounce?.cancel();
     ticker?.cancel();
     super.dispose();
@@ -243,7 +251,7 @@ class _BoardViewState extends State<BoardView> {
                 Text(
                   [
                     if (_hhmm(d['updatedAt']?.toString()) != '--:--') '${_hhmm(d['updatedAt']?.toString())} 기준',
-                    '이웃 ${sum['members'] ?? 0}명',
+                    '멤버 ${sum['members'] ?? 0}명',
                   ].join(' · '),
                   style: TextStyle(fontSize: AppType.micro, color: AppColors.inkSoft),
                 ),
@@ -260,17 +268,10 @@ class _BoardViewState extends State<BoardView> {
               runSpacing: gap,
               children: [
                 cell(StatCard(
-                    label: '도움 기다리는 중',
-                    value: '${sum['waiting'] ?? 0}건',
-                    color: AppColors.accent,
-                    icon: Icons.hourglass_bottom_rounded)),
+                    label: '도움 기다리는 중', value: '${sum['waiting'] ?? 0}건', color: AppColors.accent, icon: Icons.hourglass_bottom_rounded)),
+                cell(StatCard(label: '진행 중', value: '${sum['active'] ?? 0}건', color: AppColors.live, icon: Icons.directions_run_rounded)),
                 cell(StatCard(
-                    label: '진행 중', value: '${sum['active'] ?? 0}건', color: AppColors.live, icon: Icons.directions_run_rounded)),
-                cell(StatCard(
-                    label: '오늘 완료',
-                    value: '${sum['doneToday'] ?? 0}건',
-                    color: AppColors.ok,
-                    icon: Icons.check_circle_outline_rounded)),
+                    label: '오늘 완료', value: '${sum['doneToday'] ?? 0}건', color: AppColors.ok, icon: Icons.check_circle_outline_rounded)),
                 cell(StatCard(
                   label: '평균 수락 시간',
                   value: avg is num ? '${avg.toInt()}분' : '-',
@@ -341,7 +342,6 @@ class BoardRow extends StatelessWidget {
     final helping = item['isHelping'] == true;
     final timeIso = status == 'completed' ? item['completedAt']?.toString() : item['createdAt']?.toString();
     final sub = <String>[
-      if (who != null) who,
       if (mine) '내 요청',
       if (helping) '내가 돕는 중',
       if (status == 'waiting') remainingText(item['expiresAt']?.toString()),
@@ -367,14 +367,21 @@ class BoardRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    title ?? '이웃의 ${cat['name'] ?? ''} 요청',
+                    title ?? '멤버의 ${cat['name'] ?? ''} 요청',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    '${cat['name'] ?? ''}${sub.isEmpty ? '' : '  ·  $sub'}',
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: '${cat['name'] ?? ''}'),
+                      if (who != null) ...[
+                        const TextSpan(text: '  ·  '),
+                        ...nameSpans({'nickname': who, 'emoji': item['requesterEmoji']}, emojiSize: 13), // 요청자 + 프리미엄 움짤
+                      ],
+                      if (sub.isNotEmpty) TextSpan(text: '  ·  $sub'),
+                    ]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft),
@@ -399,7 +406,7 @@ class BoardRow extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------- 동네 랭킹
+// ---------------------------------------------------------------- 그룹 랭킹
 
 class RankingView extends StatefulWidget {
   const RankingView({super.key, required this.state, this.version = 0});
@@ -416,11 +423,32 @@ class _RankingViewState extends State<RankingView> {
   Map<String, dynamic>? data;
   String? error;
   bool saving = false;
+  StreamSubscription<Map<String, dynamic>>? sub;
+  StreamSubscription<int?>? localSub;
+  Timer? debounce;
 
   @override
   void initState() {
     super.initState();
     load();
+    // 누가 도움을 완료하면(알림) / 내가 바꾸면(완료·숨기기·이모티콘) 순위를 바로 다시 불러온다
+    sub = Realtime.i.events.listen((_) {
+      debounce?.cancel();
+      debounce = Timer(const Duration(milliseconds: 700), () {
+        if (mounted) load(quiet: true);
+      });
+    });
+    localSub = Realtime.i.localChanges.listen((_) {
+      if (mounted) load(quiet: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    sub?.cancel();
+    localSub?.cancel();
+    debounce?.cancel();
+    super.dispose();
   }
 
   @override
@@ -451,6 +479,7 @@ class _RankingViewState extends State<RankingView> {
       await Api.i.call('PUT', '/me/ranking-visibility', body: {'hidden': hidden});
       await widget.state.loadMe();
       await load(quiet: true);
+      Realtime.i.requestChanged(); // 홈의 "이번 주 그룹 랭킹"도 바로 반영
     } on ApiException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
@@ -574,30 +603,33 @@ class _RankingViewState extends State<RankingView> {
               child: Column(
                 children: [
                   for (final r in top)
-                    Container(
-                      color: r['isMe'] == true ? AppColors.accentSoft.withValues(alpha: 0.6) : null,
-                      padding: const EdgeInsets.symmetric(horizontal: Gap.page, vertical: 12),
-                      child: Row(
-                        children: [
-                          rankBadge((r['rank'] as num?)?.toInt() ?? 99),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text.rich(
-                              TextSpan(children: [
-                                TextSpan(text: '${r['nickname'] ?? ''}'),
-                                if (r['emoji'] != null) TextSpan(text: ' ${r['emoji']}'),
-                                if (r['isMe'] == true)
-                                  TextSpan(
-                                      text: '  나',
-                                      style: TextStyle(color: AppColors.accent, fontSize: AppType.micro, fontWeight: FontWeight.w600)),
-                              ]),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w500),
+                    MemberTap(
+                      // 누르면 간략 프로필
+                      nickname: '${r['nickname'] ?? ''}',
+                      child: Container(
+                        color: r['isMe'] == true ? AppColors.accentSoft.withValues(alpha: 0.6) : null,
+                        padding: const EdgeInsets.symmetric(horizontal: Gap.page, vertical: 12),
+                        child: Row(
+                          children: [
+                            rankBadge((r['rank'] as num?)?.toInt() ?? 99),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text.rich(
+                                TextSpan(children: [
+                                  ...nameSpans(r), // 닉네임 + 프리미엄의 움직이는 이모티콘
+                                  if (r['isMe'] == true)
+                                    TextSpan(
+                                        text: '  나',
+                                        style: TextStyle(color: AppColors.accent, fontSize: AppType.micro, fontWeight: FontWeight.w600)),
+                                ]),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w500),
+                              ),
                             ),
-                          ),
-                          Text('${r['count'] ?? 0}건', style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
-                        ],
+                            Text('${r['count'] ?? 0}건', style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
+                          ],
+                        ),
                       ),
                     ),
                 ],
@@ -609,7 +641,7 @@ class _RankingViewState extends State<RankingView> {
               value: hidden,
               onChanged: saving ? null : setHidden,
               title: const Text('랭킹에서 내 이름 숨기기'),
-              subtitle: const Text('켜면 이웃의 순위표에 내가 안 나와요. 내 순위는 나에게만 보여요.'),
+              subtitle: const Text('켜면 다른 멤버의 순위표에 내가 안 나와요. 내 순위는 나에게만 보여요.'),
             ),
           ),
         ],
