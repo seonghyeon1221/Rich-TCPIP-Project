@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/group_name_dialog.dart';
+import '../widgets/join_group.dart';
 import '../widgets/request_widgets.dart';
 import '../widgets/ui.dart';
 
@@ -127,7 +128,7 @@ class _WifiGroupsScreenState extends State<WifiGroupsScreen> {
                               Expanded(
                                 child: OutlinedButton(
                                   onPressed: () => showGroupNameDialog(context, state),
-                                  child: const Text('내가 볼 이름 바꾸기'),
+                                  child: const Text('이름 바꾸기'),
                                 ),
                               ),
                               const SizedBox(width: Gap.sm),
@@ -138,6 +139,14 @@ class _WifiGroupsScreenState extends State<WifiGroupsScreen> {
                                 ),
                               ),
                             ],
+                          ),
+                          const SizedBox(height: Gap.sm),
+                          Center(
+                            child: TextButton(
+                              style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                              onPressed: () => confirmLeaveGroup(context, state),
+                              child: const Text('이 그룹에서 나가기'),
+                            ),
                           ),
                         ],
                       ),
@@ -162,7 +171,8 @@ class _WifiGroupsScreenState extends State<WifiGroupsScreen> {
                       children: const [
                         _Step(n: 1, title: 'Wi-Fi 에 연결하면 그룹이 열려요', body: '같은 Wi-Fi(같은 공유기)에 연결된 사람끼리만 한 그룹이 돼요. 거리나 동네 반경으로 묶지 않아요.'),
                         _Step(n: 2, title: '처음 보는 Wi-Fi 면 새 그룹을 만들어요', body: '그 Wi-Fi 의 첫 멤버가 되면 그룹이 생기고, 나중에 연결한 사람은 가입만 하면 돼요.'),
-                        _Step(n: 3, title: 'Wi-Fi 가 바뀌면 그룹도 바뀌어요', body: '집·학교·회사처럼 Wi-Fi 마다 그룹이 따로예요. 요청·채팅·랭킹도 그룹마다 분리돼요.', last: true),
+                        _Step(n: 3, title: 'Wi-Fi 가 바뀌면 그룹도 바뀌어요', body: '집·학교·회사처럼 Wi-Fi 마다 그룹이 따로예요. 요청·채팅·랭킹도 그룹마다 분리돼요.'),
+                        _Step(n: 4, title: '내 계정 정보는 모든 그룹에서 같아요', body: '닉네임·포인트·등급·프리미엄·기프티콘·후기는 계정에 저장돼요. 어느 그룹에서 모은 포인트든 어디서나 쓸 수 있어요.', last: true),
                       ],
                     ),
                   ),

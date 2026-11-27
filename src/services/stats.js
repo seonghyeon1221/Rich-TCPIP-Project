@@ -90,8 +90,8 @@ function publicStats(s) {
 // 규칙은 전부 여기 한 곳. 배지는 저장하지 않고 기록에서 매번 계산한다 (규칙을 바꿔도 DB 정리가 필요 없다).
 const BADGE_DEFS = [
   { code: 'first_help', name: '첫 도움', desc: '첫 도움을 완료했어요', icon: 'star', target: 1, value: (c) => c.hits },
-  { code: 'help_10', name: '동네 단골', desc: '도움을 10번 완료했어요', icon: 'handshake', target: 10, value: (c) => c.hits },
-  { code: 'help_50', name: '동네 영웅', desc: '도움을 50번 완료했어요', icon: 'trophy', target: 50, value: (c) => c.hits },
+  { code: 'help_10', name: '든든한 도우미', desc: '도움을 10번 완료했어요', icon: 'handshake', target: 10, value: (c) => c.hits },
+  { code: 'help_50', name: '그룹의 영웅', desc: '도움을 50번 완료했어요', icon: 'trophy', target: 50, value: (c) => c.hits },
   { code: 'fast_responder', name: '번개 도우미', desc: '완료 3번 이상, 평균 5분 안에 수락해요', icon: 'bolt', target: 3, value: (c) => (c.avgAcceptSec !== null && c.avgAcceptSec <= 300 ? c.hits : 0) },
   { code: 'perfect_average', name: '100% 달성', desc: '수락 5건 이상, 성공률 100%', icon: 'target', target: 5, value: (c) => (c.average === 1 ? c.attempts : 0) },
   { code: 'night_owl', name: '올빼미', desc: '밤 10시~새벽 5시에 3번 도왔어요', icon: 'moon', target: 3, value: (c) => c.nightHits },

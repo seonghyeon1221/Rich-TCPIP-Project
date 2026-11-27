@@ -183,4 +183,50 @@ async function listMyGroups(userId, net) {
   return out;
 }
 
-module.exports = { getNetworkState, joinGroup, setAlias, touchPresence, listMyGroups, ONLINE_WINDOW_MIN };
+/**
+ * 지금 Wi-Fi 의 그룹에서 나가기. 계정(닉네임·포인트·등급·기프티콘)은 그대로이고, 이 그룹의 멤버십만 지운다.
+ *  - 이 그룹에서 진행 중(수락됨/진행 중)인 도움이 있으면 나갈 수 없다 (상대방이 기다리고 있으므로)
+ *  - 내가 올린 대기 중 요청은 자동으로 취소한다
+ *  - 다시 이 Wi-Fi 에 연결하면 언제든 다시 가입할 수 있다 (그룹은 남는다)
+ */
+async function leaveGroup(userId, net) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [[g]] = await conn.query(
+      `SELECT g.id, g.name FROM local_groups g JOIN group_members m ON m.group_id = g.id AND m.user_id = ?
+        WHERE g.network_hash = ? FOR UPDATE`,
+      [userId, net.hash]
+    );
+    if (!g) throw new HttpError(409, 'NOT_GROUP_MEMBER', '이 Wi-Fi 그룹에 가입되어 있지 않습니다.');
+
+    const [[active]] = await conn.query(
+      `SELECT COUNT(*) AS n FROM help_requests
+        WHERE group_id = ? AND (requester_id = ? OR helper_id = ?) AND status IN ('accepted', 'in_progress')`,
+      [g.id, userId, userId]
+    );
+    if (Number(active.n) > 0) {
+      throw new HttpError(409, 'ACTIVE_HELP_IN_GROUP', `이 그룹에서 진행 중인 도움이 ${active.n}건 있어요. 완료하거나 취소한 뒤에 나갈 수 있어요.`, { count: Number(active.n) });
+    }
+    const [waiting] = await conn.query(
+      "SELECT id FROM help_requests WHERE group_id = ? AND requester_id = ? AND status = 'waiting' FOR UPDATE",
+      [g.id, userId]
+    );
+    if (waiting.length) {
+      const ids = waiting.map((w) => w.id);
+      await conn.query("UPDATE help_requests SET status = 'cancelled' WHERE id IN (?)", [ids]);
+      await conn.query('INSERT INTO help_logs (request_id, actor_id, from_status, to_status, note) VALUES ?',
+        [ids.map((id) => [id, userId, 'waiting', 'cancelled', '그룹 나가기로 취소'])]);
+    }
+    await conn.query('DELETE FROM group_members WHERE group_id = ? AND user_id = ?', [g.id, userId]);
+    await conn.commit();
+    return { left: true, group: { name: g.name }, cancelledRequests: waiting.length };
+  } catch (e) {
+    await conn.rollback().catch(() => {});
+    throw e;
+  } finally {
+    conn.release();
+  }
+}
+
+module.exports = { getNetworkState, joinGroup, setAlias, touchPresence, listMyGroups, leaveGroup, ONLINE_WINDOW_MIN };

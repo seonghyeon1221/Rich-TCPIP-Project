@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../services/realtime.dart';
 import '../theme.dart';
+import '../widgets/join_group.dart';
 import '../widgets/ui.dart';
 import 'activity_screen.dart';
 import 'home_screen.dart';
@@ -41,21 +42,62 @@ const List<_Tab> _tabs = [
 const int _activityTab = 3;
 
 class _MainShellState extends State<MainShell> {
+  static const int _profileTab = 4;
+
   int index = 0;
   int homeVersion = 0;
   int shopVersion = 0;
   int profileVersion = 0;
+  late bool member;
 
   @override
   void initState() {
     super.initState();
+    member = widget.state.isMember;
+    // 그룹 가입 전에는 '내 정보' 부터 보여 주고, 처음 한 번 "가입하시겠습니까?" 를 묻는다
+    if (!member) {
+      index = _profileTab;
+      _askJoinOnce();
+    }
     widget.state.groupSwitched.addListener(_onGroupSwitched);
+    widget.state.addListener(_onState);
   }
 
   @override
   void dispose() {
     widget.state.groupSwitched.removeListener(_onGroupSwitched);
+    widget.state.removeListener(_onState);
     super.dispose();
+  }
+
+  void _askJoinOnce() {
+    if (widget.state.joinPromptShown) return;
+    widget.state.joinPromptShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.state.isMember) showJoinGroupSheet(context, widget.state);
+    });
+  }
+
+  /// 가입 상태가 바뀌었을 때: 가입하면 홈으로, (Wi-Fi 가 바뀌어) 가입 전 상태가 되면 내 정보로
+  void _onState() {
+    if (!mounted) return;
+    final now = widget.state.isMember;
+    if (now == member) return;
+    setState(() => member = now);
+    if (now) {
+      select(0);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text("'${widget.state.group['name'] ?? ''}' 그룹에 가입했어요. 이제 모든 기능을 쓸 수 있어요")));
+    } else {
+      select(_profileTab);
+      if (widget.state.justLeft) {
+        widget.state.justLeft = false; // 직접 나간 경우: 다시 묻지 않는다
+      } else {
+        widget.state.joinPromptShown = false; // 새 Wi-Fi 이므로 다시 한 번 묻는다
+        _askJoinOnce();
+      }
+    }
   }
 
   /// Wi-Fi 가 바뀌어 이미 가입한 다른 그룹으로 넘어갔을 때: 홈으로 돌아가 안내
@@ -84,6 +126,25 @@ class _MainShellState extends State<MainShell> {
     });
   }
 
+  /// 가입 전 잠긴 탭: 요청, 내 활동 (홈은 화면 안에서 버튼만 잠그고, 상점·내 정보는 열려 있다)
+  bool _locked(int i) => !member && (i == 1 || i == 3);
+
+  Widget _lockIcon(IconData icon) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(icon),
+          Positioned(
+            right: -6,
+            bottom: -4,
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(color: AppColors.card, shape: BoxShape.circle),
+              child: Icon(Icons.lock_rounded, size: 11, color: AppColors.inkSoft),
+            ),
+          ),
+        ],
+      );
+
   /// "내 활동" 탭 아이콘: 안 읽은 채팅 개수 배지
   Widget activityIcon(bool selected) {
     return ListenableBuilder(
@@ -111,7 +172,14 @@ class _MainShellState extends State<MainShell> {
             for (var i = 0; i < _tabs.length; i++)
               _TopTab(label: _tabs[i].label, selected: i == index, badge: i == _activityTab, onTap: () => select(i)),
             const Spacer(),
-            if ('${group['name'] ?? ''}'.isNotEmpty)
+            if (!member)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 38)),
+                onPressed: () => showJoinGroupSheet(context, widget.state),
+                icon: const Icon(Icons.wifi_rounded, size: 18),
+                label: const Text('그룹 가입'),
+              )
+            else if ('${group['name'] ?? ''}'.isNotEmpty)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                 decoration: BoxDecoration(color: AppColors.card2, borderRadius: BorderRadius.circular(999)),
@@ -136,9 +204,27 @@ class _MainShellState extends State<MainShell> {
       index: index,
       children: [
         HomeScreen(state: widget.state, version: homeVersion, onOpenRequests: () => select(1)),
-        const RequestsScreen(),
+        // 가입 전에는 잠금 안내로 대신한다 (그룹 전용 API 를 부르지 않게)
+        if (member)
+          const RequestsScreen()
+        else
+          LockedFeature(
+            state: widget.state,
+            title: '도움 요청',
+            icon: Icons.volunteer_activism_outlined,
+            description: '같은 Wi-Fi 그룹의 이웃에게 도움을 요청하고, 다른 사람의 요청을 도울 수 있어요.',
+          ),
+        // 상점은 가입 전에도 둘러볼 수 있다 (교환만 가입 후)
         ShopScreen(state: widget.state, version: shopVersion),
-        const ActivityScreen(),
+        if (member)
+          const ActivityScreen()
+        else
+          LockedFeature(
+            state: widget.state,
+            title: '내 활동',
+            icon: Icons.list_alt_outlined,
+            description: '내가 올린 요청과 내가 돕는 일을 한곳에서 볼 수 있어요.',
+          ),
         ProfileScreen(state: widget.state, version: profileVersion),
       ],
     );
@@ -165,8 +251,9 @@ class _MainShellState extends State<MainShell> {
               destinations: [
                 for (var i = 0; i < _tabs.length; i++)
                   NavigationDestination(
-                    icon: i == _activityTab ? activityIcon(false) : Icon(_tabs[i].icon),
-                    selectedIcon: i == _activityTab ? activityIcon(true) : Icon(_tabs[i].selectedIcon),
+                    icon: _locked(i) ? _lockIcon(_tabs[i].icon) : (i == _activityTab ? activityIcon(false) : Icon(_tabs[i].icon)),
+                    selectedIcon:
+                        _locked(i) ? _lockIcon(_tabs[i].selectedIcon) : (i == _activityTab ? activityIcon(true) : Icon(_tabs[i].selectedIcon)),
                     label: _tabs[i].label,
                   ),
               ],

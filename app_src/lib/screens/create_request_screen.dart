@@ -95,6 +95,11 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     }
   }
 
+  Widget _label(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: Gap.sm),
+        child: Text(t, style: TextStyle(fontSize: AppType.sub, fontWeight: FontWeight.w600, color: AppColors.ink)),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -104,66 +109,95 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
         child: Form(
           key: formKey,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.sm, Gap.xl, Gap.xxl),
             children: [
-              DropdownButtonFormField<String>(
-                initialValue: category,
-                decoration: const InputDecoration(labelText: '카테고리'),
-                items: [
+              // 카테고리: 한 번에 눌러 고르기
+              _label('어떤 도움이 필요하세요?'),
+              Wrap(
+                spacing: Gap.sm,
+                runSpacing: Gap.sm,
+                children: [
                   for (final c in widget.categories)
-                    DropdownMenuItem<String>(value: c['code'] as String, child: Text('${c['name']}')),
+                    ChoiceChip(
+                      label: Text('${c['name']}'),
+                      selected: category == c['code'],
+                      onSelected: (_) => setState(() => category = c['code'] as String?),
+                    ),
                 ],
-                onChanged: (v) => setState(() => category = v),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: Gap.xxl),
+              _label('제목'),
               TextFormField(
                 controller: title,
                 maxLength: 100,
-                decoration: const InputDecoration(labelText: '제목'),
+                decoration: const InputDecoration(hintText: '예: 택배 대신 받아 주실 분'),
                 validator: (v) => (v == null || v.trim().length < 2) ? '2자 이상 입력해 주세요.' : null,
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: Gap.sm),
+              _label('설명 (선택)'),
               TextFormField(
                 controller: description,
                 maxLength: 1000,
                 maxLines: 4,
-                decoration: const InputDecoration(labelText: '설명 (선택)', alignLabelWithHint: true),
+                decoration: const InputDecoration(hintText: '시간, 장소, 필요한 것을 적어 주면 더 빨리 도움을 받아요'),
               ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<int>(
-                initialValue: expiresInMinutes,
-                decoration: const InputDecoration(labelText: '모집 시간'),
-                items: [
-                  for (final e in expiryOptions.entries) DropdownMenuItem<int>(value: e.key, child: Text(e.value)),
+              const SizedBox(height: Gap.lg),
+              _label('모집 시간'),
+              Wrap(
+                spacing: Gap.sm,
+                runSpacing: Gap.sm,
+                children: [
+                  for (final e in expiryOptions.entries)
+                    ChoiceChip(
+                      label: Text(e.value),
+                      selected: expiresInMinutes == e.key,
+                      onSelected: (_) => setState(() => expiresInMinutes = e.key),
+                    ),
                 ],
-                onChanged: (v) => setState(() => expiresInMinutes = v ?? 120),
               ),
-              if (favoriteCount > 0)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: callFavorites,
-                  onChanged: (v) => setState(() => callFavorites = v),
-                  title: const Text('단골 도우미에게 먼저 알리기', style: TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text('단골 $favoriteCount명에게 "단골 요청" 알림이 가요. 다른 이웃에게는 평소처럼 알려요.'),
+              if (favoriteCount > 0) ...[
+                const SizedBox(height: Gap.lg),
+                Container(
+                  decoration: BoxDecoration(color: AppColors.card2, borderRadius: BorderRadius.circular(kControlRadius)),
+                  child: SwitchListTile(
+                    value: callFavorites,
+                    onChanged: (v) => setState(() => callFavorites = v),
+                    title: const Text('단골 도우미에게 먼저 알리기'),
+                    subtitle: Text('단골 $favoriteCount명에게 "단골 요청" 알림이 가요. 다른 이웃에게는 평소처럼 알려요.'),
+                  ),
                 ),
-              const SizedBox(height: 12),
-              Text(
-                '현재 위치로 등록됩니다. 정확한 위치는 도우미가 수락한 뒤에만 공개되고, 그 전에는 대략적인 거리만 보여요.',
-                style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+              ],
+              const SizedBox(height: Gap.xl),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.location_on_outlined, size: 16, color: AppColors.inkSoft),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '현재 위치로 등록돼요. 정확한 위치는 도우미가 수락한 뒤에만 공개되고, 그 전에는 대략적인 거리만 보여요.',
+                      style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft, height: 1.5),
+                    ),
+                  ),
+                ],
               ),
               if (error != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: Gap.md),
                 Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ],
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: busy ? null : submit,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(busy ? '등록 중…' : '등록하기'),
-                ),
-              ),
             ],
+          ),
+        ),
+      ),
+      // 등록 버튼은 항상 화면 아래에
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.xl, Gap.md),
+          decoration: BoxDecoration(color: AppColors.card, border: Border(top: BorderSide(color: AppColors.line))),
+          child: FilledButton(
+            onPressed: busy || category == null ? null : submit,
+            child: Text(busy ? '등록 중…' : (category == null ? '카테고리를 골라 주세요' : '등록하기')),
           ),
         ),
       ),

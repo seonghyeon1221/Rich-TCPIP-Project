@@ -7,7 +7,6 @@ import 'app_state.dart';
 import 'screens/chat_screen.dart';
 import 'screens/consent_screen.dart';
 import 'screens/error_screen.dart';
-import 'screens/group_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/request_detail_screen.dart';
 import 'screens/welcome_screen.dart';
@@ -237,8 +236,8 @@ class _RootGateState extends State<RootGate> with WidgetsBindingObserver {
             return const Scaffold(body: Center(child: CircularProgressIndicator()));
           case Phase.signedOut:
             return WelcomeScreen(state: state);
+          // 그룹 가입 전에도 메인 화면을 연다: '내 정보' 만 쓸 수 있고 나머지 탭은 잠긴다 (MainShell 이 처리)
           case Phase.needGroup:
-            return GroupScreen(state: state);
           case Phase.ready:
             // 약관이 새 버전으로 바뀌었으면 다시 동의해야 계속 쓸 수 있다
             if (state.me['consentNeeded'] == true) return ConsentScreen(state: state);

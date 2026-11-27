@@ -5,6 +5,7 @@ import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/animated_emoji.dart';
 import '../widgets/bell_button.dart';
+import '../widgets/join_group.dart';
 import '../widgets/stat_widgets.dart';
 import '../widgets/ui.dart';
 import 'favorites_screen.dart';
@@ -133,7 +134,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       children: [
         // 프로필
         RaisedCard(
-          onTap: () => open(WifiGroupsScreen(state: state)),
+          onTap: () => state.isMember ? open(WifiGroupsScreen(state: state)) : showJoinGroupSheet(context, state),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -185,13 +186,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(width: Gap.sm),
                     Expanded(
                       child: Text(
-                        '${group['name'] ?? ''}${group['memberCount'] != null ? '  ·  이웃 ${group['memberCount']}명' : ''}',
+                        state.isMember
+                            ? '${group['name'] ?? ''}${group['memberCount'] != null ? '  ·  이웃 ${group['memberCount']}명' : ''}'
+                            : '아직 그룹에 가입하지 않았어요',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: AppType.sub, fontWeight: FontWeight.w500, color: AppColors.ink),
                       ),
                     ),
-                    Text('내 Wi-Fi 그룹', style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft)),
+                    Text(state.isMember ? '내 Wi-Fi 그룹' : '가입하기',
+                        style: TextStyle(fontSize: AppType.caption, color: state.isMember ? AppColors.inkSoft : AppColors.accent, fontWeight: FontWeight.w600)),
                     Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.inkMute),
                   ],
                 ),
@@ -199,46 +203,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
           ),
         ),
-        // 포인트
+        // 포인트 + 자주 쓰는 기능 바로가기
         RaisedCard(
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => open(PointsScreen(state: state)),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Text('내 포인트', style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft, fontWeight: FontWeight.w500)),
-                        const SizedBox(width: 6),
-                        Pill('시연용', color: AppColors.inkSoft, background: AppColors.card2),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('내 포인트', style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft, fontWeight: FontWeight.w500)),
+                          const SizedBox(height: 6),
+                          Text('${fmtP(me['points'])}P',
+                              style: TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.6)),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 6),
-                    Text('${fmtP(me['points'])}P',
-                        style: TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.6)),
-                    const SizedBox(height: Gap.lg),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-                            onPressed: () => open(PointsScreen(state: state)),
-                            child: const Text('적립 내역'),
-                          ),
-                        ),
-                        const SizedBox(width: Gap.sm),
-                        Expanded(
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-                            onPressed: () => open(ShopScreen(state: state)),
-                            child: const Text('기프티콘 교환'),
-                          ),
-                        ),
-                      ],
-                    ),
+                    Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
                   ],
                 ),
+              ),
+              const SizedBox(height: Gap.xl),
+              Row(
+                children: [
+                  _Shortcut(icon: Icons.receipt_long_rounded, label: '적립 내역', color: AppColors.accent, onTap: () => open(PointsScreen(state: state))),
+                  _Shortcut(icon: Icons.storefront_rounded, label: '기프티콘 교환', color: AppColors.gold, onTap: () => open(ShopScreen(state: state))),
+                  _Shortcut(icon: Icons.confirmation_number_rounded, label: '보관함', color: AppColors.ok, onTap: () => open(const GifticonsScreen())),
+                  _Shortcut(
+                    icon: Icons.workspace_premium_rounded,
+                    label: '등급·프리미엄',
+                    color: const Color(0xFF8B5CF6),
+                    onTap: () => open(MembershipScreen(state: state)),
+                  ),
+                ],
               ),
             ],
           ),
@@ -246,6 +248,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ],
     );
   }
+
+  Future<void> confirmLeave() => confirmLeaveGroup(context, state);
 
   Widget usageCard(Map<String, dynamic> reqLimit, Map<String, dynamic> helpLimit) {
     return RaisedCard(
@@ -325,6 +329,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 builder: (context, c) {
                   final wide = c.maxWidth >= 760;
                   final left = <Widget>[
+                    if (!state.isMember) JoinGroupBanner(state: state),
                     headerCard(me, group, isPremium, tierLabel),
                     SuccessCard(stats: stats),
                   ];
@@ -332,28 +337,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     badgeSection(),
                     usageCard(reqLimit, helpLimit),
                     MenuGroup(
+                      title: '활동',
                       children: [
-                        ListTile(
-                          leading: GlowIcon(icon: Icons.wifi_rounded, size: 36, color: AppColors.accent),
-                          title: const Text('내 Wi-Fi 그룹'),
-                          subtitle: const Text('Wi-Fi 마다 따로 있는 내 그룹 보기'),
-                          trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
-                          onTap: () => open(WifiGroupsScreen(state: state)),
-                        ),
-                        ListTile(
-                          leading: GlowIcon(icon: Icons.confirmation_number_rounded, size: 36, color: AppColors.ok),
-                          title: const Text('기프티콘 보관함'),
-                          subtitle: const Text('교환한 기프티콘 보기 · 사용 완료 표시'),
-                          trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
-                          onTap: () => open(const GifticonsScreen()),
-                        ),
-                        ListTile(
-                          leading: GlowIcon(icon: Icons.workspace_premium_rounded, size: 36, color: AppColors.gold),
-                          title: const Text('회원 등급 · 프리미엄'),
-                          subtitle: Text(isPremium ? '프리미엄 이용 중 (시연용 결제)' : '등급 안내 · 프리미엄 혜택 (결제는 시연용)'),
-                          trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
-                          onTap: () => open(MembershipScreen(state: state)),
-                        ),
                         ListTile(
                           leading: GlowIcon(icon: Icons.star_rounded, size: 36, color: AppColors.gold),
                           title: const Text('받은 후기'),
@@ -366,8 +351,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           title: const Text('단골 도우미'),
                           subtitle: const Text('고마운 이웃을 저장하고 먼저 알려요'),
                           trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
-                          onTap: () => open(const FavoritesScreen()),
+                          onTap: () => state.isMember ? open(const FavoritesScreen()) : showLockedNotice(context, state),
                         ),
+                      ],
+                    ),
+                    MenuGroup(
+                      title: 'Wi-Fi 그룹',
+                      children: [
+                        ListTile(
+                          leading: GlowIcon(icon: Icons.wifi_rounded, size: 36, color: AppColors.accent),
+                          title: const Text('내 Wi-Fi 그룹'),
+                          subtitle: const Text('Wi-Fi 마다 따로 있는 내 그룹 보기'),
+                          trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
+                          onTap: () => open(WifiGroupsScreen(state: state)),
+                        ),
+                        if (state.isMember)
+                          ListTile(
+                            leading: GlowIcon(icon: Icons.logout_rounded, size: 36, color: AppColors.danger),
+                            title: Text('이 그룹에서 나가기', style: TextStyle(color: AppColors.danger)),
+                            subtitle: const Text('포인트·등급·기프티콘은 그대로 남아요'),
+                            onTap: confirmLeave,
+                          )
+                        else
+                          ListTile(
+                            leading: GlowIcon(icon: Icons.group_add_rounded, size: 36, color: AppColors.accent),
+                            title: Text('이 Wi-Fi 그룹에 가입하기', style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600)),
+                            subtitle: const Text('요청·도와주기·랭킹을 함께할 수 있어요'),
+                            onTap: () => showJoinGroupSheet(context, state),
+                          ),
                       ],
                     ),
                   ];
@@ -392,6 +403,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   );
                 },
               ),
+      ),
+    );
+  }
+}
+
+/// 포인트 카드 아래 바로가기 한 칸: 연한 색 아이콘 + 짧은 이름
+class _Shortcut extends StatelessWidget {
+  const _Shortcut({required this.icon, required this.label, required this.color, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            children: [
+              GlowIcon(icon: icon, size: 44, color: color),
+              const SizedBox(height: 8),
+              Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: AppType.caption, fontWeight: FontWeight.w500, color: AppColors.ink)),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -7,6 +7,7 @@ import '../services/api.dart';
 import '../services/realtime.dart';
 import '../theme.dart';
 import '../widgets/bell_button.dart';
+import '../widgets/join_group.dart';
 import '../widgets/ui.dart';
 import 'board_screen.dart';
 import 'create_request_screen.dart';
@@ -80,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> load({bool quiet = false}) async {
     _lastGroupId = state.groupId;
+    if (!state.isMember) return; // 가입 전에는 그룹 정보를 불러오지 않는다 (잠금 화면)
     if (!quiet) setState(() => error = null);
     try {
       final results = await Future.wait([
@@ -123,8 +125,102 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void push(Widget w) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => w));
 
+  /// 가입 전 홈: 화면 구성은 그대로 보여 주되 버튼은 비활성화하고 가입 안내를 띄운다
+  Widget _lockedBody() {
+    final net = state.network;
+    final g = asMap(net['group']);
+    final isNew = net['state'] == 'no_group';
+    void locked() => showLockedNotice(context, state);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('리치', style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.6)),
+        actions: const [BellButton(), SizedBox(width: 4)],
+      ),
+      body: RefreshIndicator(
+        onRefresh: state.recheckNetwork,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.xs, Gap.lg, Gap.xxxl),
+          children: [
+            JoinGroupBanner(state: state),
+            RaisedCard(
+              onTap: () => showJoinGroupSheet(context, state),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  StatePill('가입 전', color: AppColors.inkSoft, background: AppColors.card2),
+                  const SizedBox(height: Gap.md),
+                  Text(isNew ? '이 Wi-Fi 에는 아직 그룹이 없어요' : '${g['name'] ?? '이 Wi-Fi 그룹'}',
+                      style: TextStyle(fontSize: AppType.h1, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.5)),
+                  const SizedBox(height: Gap.sm),
+                  if (!isNew)
+                    Row(
+                      children: [
+                        const OnlineDot(),
+                        const SizedBox(width: 6),
+                        Text('지금 접속 ${g['onlineCount'] ?? 0}명',
+                            style: TextStyle(fontSize: AppType.sub, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                        Text('  ·  멤버 ${g['memberCount'] ?? 0}명', style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft)),
+                      ],
+                    )
+                  else
+                    Text('가입하면 이 Wi-Fi 의 첫 그룹이 만들어져요', style: TextStyle(fontSize: AppType.sub, color: AppColors.inkSoft)),
+                ],
+              ),
+            ),
+            const SizedBox(height: Gap.md),
+            Row(
+              children: [
+                Expanded(
+                  child: _ActionTile(
+                    icon: Icons.add_rounded, color: AppColors.accent, title: '도움 요청', sub: '그룹 가입 후 사용 가능', onTap: locked, locked: true),
+                ),
+                const SizedBox(width: Gap.sm),
+                Expanded(
+                  child: _ActionTile(
+                    icon: Icons.volunteer_activism_rounded, color: AppColors.ok, title: '도와주기', sub: '그룹 가입 후 사용 가능', onTap: locked, locked: true),
+                ),
+              ],
+            ),
+            const SectionLabel('오늘 이 그룹'),
+            RaisedCard(
+              onTap: locked,
+              padding: const EdgeInsets.symmetric(vertical: Gap.xl, horizontal: Gap.sm),
+              child: Opacity(
+                opacity: 0.35,
+                child: Row(
+                  children: [
+                    const _Metric(label: '기다리는 중', value: '-'),
+                    _vline(),
+                    const _Metric(label: '진행 중', value: '-'),
+                    _vline(),
+                    const _Metric(label: '오늘 완료', value: '-'),
+                    _vline(),
+                    const _Metric(label: '평균 수락', value: '-'),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: Gap.sm),
+            Row(
+              children: [
+                Icon(Icons.lock_rounded, size: 16, color: AppColors.inkSoft),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('그룹에 가입하여야 사용 가능합니다.',
+                      style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft, fontWeight: FontWeight.w500)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (!state.isMember) return _lockedBody();
     final b = board;
     final sum = asMap(b?['summary']);
     final g = state.group;
@@ -334,13 +430,14 @@ class _WifiHero extends StatelessWidget {
 }
 
 class _ActionTile extends StatelessWidget {
-  const _ActionTile({required this.icon, required this.color, required this.title, required this.sub, this.onTap});
+  const _ActionTile({required this.icon, required this.color, required this.title, required this.sub, this.onTap, this.locked = false});
 
   final IconData icon;
   final Color color;
   final String title;
   final String sub;
   final VoidCallback? onTap;
+  final bool locked; // 가입 전: 흐리게 + 자물쇠 (누르면 안내만)
 
   @override
   Widget build(BuildContext context) {
@@ -351,9 +448,17 @@ class _ActionTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GlowIcon(icon: icon, size: 40, color: color),
+          Row(
+            children: [
+              GlowIcon(icon: icon, size: 40, color: locked ? AppColors.inkMute : color),
+              const Spacer(),
+              if (locked) Icon(Icons.lock_rounded, size: 18, color: AppColors.inkMute),
+            ],
+          ),
           const SizedBox(height: Gap.md),
-          Text(title, style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+          Text(title,
+              style: TextStyle(
+                  fontSize: AppType.title, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: locked ? AppColors.inkMute : AppColors.ink)),
           const SizedBox(height: 2),
           Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft)),
         ],

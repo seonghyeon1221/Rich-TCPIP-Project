@@ -4,7 +4,7 @@ const { pool } = require('../db');
 const { asyncHandler } = require('../errors');
 const { num, fail, GROUP_NAME_RE } = require('../validate');
 const { requireAuth, requireLocalNetwork } = require('../middleware/auth');
-const { getNetworkState, joinGroup, setAlias, touchPresence, listMyGroups } = require('../services/groups');
+const { getNetworkState, joinGroup, setAlias, touchPresence, listMyGroups, leaveGroup } = require('../services/groups');
 const { requireGroupMember } = require('../middleware/group');
 const { one } = require('../validate');
 const stats = require('../services/stats');
@@ -36,6 +36,12 @@ router.post('/join', asyncHandler(async (req, res) => {
   }
   const result = await joinGroup(req.auth.userId, req.network, loc);
   res.status(result.joined ? 201 : 200).json(result);
+}));
+
+// 지금 Wi-Fi 의 그룹에서 나가기 (계정 정보는 그대로, 이 그룹 멤버십만 삭제). 나간 뒤의 네트워크 상태를 함께 돌려준다.
+router.post('/leave', asyncHandler(async (req, res) => {
+  const result = await leaveGroup(req.auth.userId, req.network);
+  res.json({ ...result, network: await getNetworkState(pool, req.auth.userId, req.network) });
 }));
 
 // 내가 보는 그룹 이름 바꾸기 (나에게만 보인다). { name: "우리 기숙사" } / 기본 이름으로 되돌리기: { name: null }

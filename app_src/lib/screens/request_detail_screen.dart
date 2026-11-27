@@ -298,62 +298,105 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     return n > 0 ? '채팅 (안 읽음 $n)' : '채팅';
   }
 
-  List<Widget> actions(Map<String, dynamic> r) {
+  /// 지금 상태에서 할 수 있는 행동들. primary = 아래 큰 파란 버튼(하나), 나머지는 그 위 한 줄의 작은 버튼.
+  List<_Act> actionList(Map<String, dynamic> r) {
     final status = (r['status'] ?? '').toString();
     final mine = r['isMine'] == true;
     final helping = r['isHelping'] == true;
-    final out = <Widget>[];
-
-    FilledButton primary(String label, VoidCallback f) => FilledButton(
-          onPressed: busy ? null : f,
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
-          child: Text(label),
-        );
-    OutlinedButton secondary(String label, VoidCallback f) => OutlinedButton(
-          onPressed: busy ? null : f,
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(54)),
-          child: Text(label),
-        );
+    final out = <_Act>[];
 
     if (status == 'waiting') {
-      if (!mine) out.add(primary('도와주기 (수락)', accept));
+      if (!mine) out.add(_Act('도와주기 (수락)', accept, primary: true));
       if (mine) {
-        out.add(secondary('내용 수정', editRequest));
-        out.add(secondary('마감 시간 늘리기', extend));
-        out.add(secondary('요청 취소', cancel));
+        out.add(_Act('내용 수정', editRequest));
+        out.add(_Act('마감 연장', extend));
+        out.add(_Act('요청 취소', cancel, danger: true));
       }
     } else if (status == 'accepted') {
       final confirmed = r['helperConfirmed'] == true;
       if (mine && !confirmed) {
-        out.add(primary('수락', confirmHelper));
-        out.add(secondary('거절', rejectHelper));
+        out.add(_Act('도우미 수락', confirmHelper, primary: true));
+        out.add(_Act('거절', rejectHelper, danger: true));
       }
-      if (confirmed) out.add(primary(chatLabel(r), openChat));
+      if (confirmed) out.add(_Act(chatLabel(r), openChat, primary: !helping));
       if (helping) {
-        if (confirmed) out.add(primary('도움 시작', start));
-        out.add(secondary('포기', withdraw));
+        if (confirmed) out.add(_Act('도움 시작', start, primary: true));
+        out.add(_Act('포기', withdraw, danger: true));
       }
-      if (mine) out.add(secondary('요청 취소', cancel));
+      if (mine) out.add(_Act('요청 취소', cancel, danger: true));
     } else if (status == 'in_progress') {
-      out.add(secondary(chatLabel(r), openChat));
+      out.add(_Act(chatLabel(r), openChat));
       if (helping) {
-        out.add(primary('완료하기 (QR 스캔)', scan));
-        out.add(secondary('코드 직접 입력', typeCode));
-        out.add(secondary('포기', withdraw));
+        out.add(_Act('QR 스캔으로 완료', scan, primary: true));
+        out.add(_Act('코드 입력', typeCode));
+        out.add(_Act('포기', withdraw, danger: true));
       }
       if (mine) {
-        out.add(primary('완료 QR 보여주기', showQr));
-        out.add(secondary('요청 취소', cancel));
+        out.add(_Act('완료 QR 보여주기', showQr, primary: true));
+        out.add(_Act('요청 취소', cancel, danger: true));
       }
     }
-    if ((status == 'cancelled' || status == 'expired') && mine) out.add(primary('같은 내용으로 다시 올리기', repost));
+    if ((status == 'cancelled' || status == 'expired') && mine) out.add(_Act('같은 내용으로 다시 올리기', repost, primary: true));
     // 끝난 요청의 대화는 읽기 전용으로 볼 수 있다 (도우미가 정해졌고 확인된 경우)
     if ((status == 'completed' || status == 'cancelled') && r['helperConfirmed'] == true && (mine || helping)) {
-      out.add(secondary(r['chatUnread'] is num && (r['chatUnread'] as num) > 0 ? chatLabel(r) : '채팅 보기', openChat));
+      out.add(_Act(r['chatUnread'] is num && (r['chatUnread'] as num) > 0 ? chatLabel(r) : '채팅 보기', openChat));
     }
+    // primary 는 하나만 (먼저 나온 것)
+    var seen = false;
     return [
-      for (final w in out) Padding(padding: const EdgeInsets.only(bottom: 8), child: w),
+      for (final a in out)
+        if (a.primary && seen) _Act(a.label, a.onTap, danger: a.danger) else (() { if (a.primary) seen = true; return a; })(),
     ];
+  }
+
+  /// 화면 아래 고정 버튼 영역: 위에 보조 버튼 한 줄, 아래 큰 기본 버튼
+  Widget? actionBar(Map<String, dynamic> r) {
+    final acts = actionList(r);
+    if (acts.isEmpty) return null;
+    final primary = acts.where((a) => a.primary).toList();
+    final rest = acts.where((a) => !a.primary).toList();
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, Gap.md),
+        decoration: BoxDecoration(color: AppColors.card, border: Border(top: BorderSide(color: AppColors.line))),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (rest.isNotEmpty)
+              Row(
+                children: [
+                  for (var i = 0; i < rest.length; i++) ...[
+                    if (i > 0) const SizedBox(width: Gap.sm),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: busy ? null : rest[i].onTap,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(46),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          foregroundColor: rest[i].danger ? AppColors.danger : AppColors.ink,
+                          textStyle: const TextStyle(fontFamily: AppType.family, fontSize: AppType.sub, fontWeight: FontWeight.w600),
+                        ),
+                        child: Text(rest[i].label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            if (rest.isNotEmpty && primary.isNotEmpty) const SizedBox(height: Gap.sm),
+            if (primary.isNotEmpty)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: busy ? null : primary.first.onTap,
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
+                  child: Text(primary.first.label),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   static const TextStyle valueStyle = TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w500);
@@ -395,6 +438,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
             ),
         ],
       ),
+      bottomNavigationBar: req == null ? null : actionBar(req!),
       body: SafeArea(
         child: Builder(builder: (context) {
           if (loading && r == null) return const Center(child: CircularProgressIndicator());
@@ -491,7 +535,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                       style: TextStyle(fontSize: AppType.caption, color: AppColors.inkSoft, height: 1.5),
                     ),
                   ),
-                ...actions(r),
+
               ],
             ),
           );
@@ -499,4 +543,14 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
       ),
     );
   }
+}
+
+/// 요청 상세의 행동 하나
+class _Act {
+  const _Act(this.label, this.onTap, {this.primary = false, this.danger = false});
+
+  final String label;
+  final VoidCallback onTap;
+  final bool primary; // 아래 큰 파란 버튼
+  final bool danger; // 취소/포기처럼 되돌리기 어려운 행동 (빨간 글씨)
 }

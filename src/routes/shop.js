@@ -15,6 +15,7 @@ router.get('/', asyncHandler(async (req, res) => {
 }));
 
 // 교환 { productId, adLogId: 교환 직전 시청한 exchange_gate 광고 id }
+// 그룹 가입 여부와 상관없이 교환할 수 있다
 router.post('/purchase', rateLimit({ max: config.rate.strict }), asyncHandler(async (req, res) => {
   const b = body(req);
   const productId = num(b.productId, 'productId', { min: 1, max: 4_294_967_295, int: true });

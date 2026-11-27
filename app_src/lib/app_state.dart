@@ -27,6 +27,15 @@ class AppState extends ChangeNotifier {
   static const Duration networkCheckInterval = Duration(seconds: 20);
   Timer? _netTimer;
 
+  /// 지금 Wi-Fi 의 그룹에 가입돼 있는지. 가입 전에는 '내 정보'만 쓸 수 있고 나머지 기능은 잠긴다.
+  bool get isMember => network['state'] == 'member';
+
+  /// "그룹에 가입하시겠습니까?" 창을 이번 실행에서 이미 보여 줬는지 (나중에를 누르면 다시 묻지 않는다)
+  bool joinPromptShown = false;
+
+  /// 사용자가 직접 그룹에서 나왔는지 (나온 직후에는 "가입하시겠습니까?" 를 다시 묻지 않는다)
+  bool justLeft = false;
+
   /// 지금 연결된 Wi-Fi 그룹 (member 일 때만 값이 있다)
   Map<String, dynamic> get group => asMap(network['group']);
   int? get groupId => (group['id'] as num?)?.toInt();
@@ -81,7 +90,9 @@ class AppState extends ChangeNotifier {
       _set(Phase.ready);
       loadMe();
     } else {
+      // 가입 전: 화면은 열어 주고(내 정보), 나머지 기능은 잠근다
       _set(Phase.needGroup);
+      loadMe();
     }
   }
 
@@ -127,6 +138,18 @@ class AppState extends ChangeNotifier {
     final res = await Api.i.call('POST', '/groups/join', body: body);
     network = {'state': 'member', 'group': res['group']};
     _applyNetwork();
+    unawaited(recheckNetwork()); // 가입 응답에는 '지금 접속 중' 인원이 없어서 한 번 더 확인해 채운다
+  }
+
+  /// 지금 Wi-Fi 의 그룹에서 나가기. 계정 정보(닉네임·포인트·등급·기프티콘)는 그대로다.
+  /// 진행 중인 도움이 있으면 서버가 거절한다 (ApiException). 반환: 자동 취소된 내 대기 요청 수
+  Future<int> leaveGroup() async {
+    final res = await Api.i.call('POST', '/groups/leave');
+    justLeft = true;
+    joinPromptShown = true;
+    network = asMap(res['network']);
+    _applyNetwork();
+    return (res['cancelledRequests'] as num?)?.toInt() ?? 0;
   }
 
   /// 내가 보는 그룹 이름 바꾸기 (null 이면 기본 이름으로). 서버가 나에게만 적용한다.

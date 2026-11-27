@@ -6,11 +6,13 @@ import '../services/store.dart';
 import '../theme.dart';
 import '../widgets/bell_button.dart';
 import '../widgets/server_dialog.dart';
+import '../widgets/join_group.dart';
 import '../widgets/ui.dart';
 import 'account_screen.dart';
 import 'blocks_screen.dart';
 import 'legal_screen.dart';
 import 'notification_settings_screen.dart';
+import 'wifi_groups_screen.dart';
 
 /// 설정 탭: 계정 관리(비밀번호·기기·탈퇴) · 알림 · 개인정보 및 안전 · 앱(화면 모드·개발자 옵션) · 로그아웃
 class SettingsScreen extends StatefulWidget {
@@ -105,6 +107,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
                 onTap: () => push(context, AccountScreen(state: state)),
               ),
+            ],
+          ),
+          MenuGroup(
+            title: 'Wi-Fi 그룹',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.wifi_rounded),
+                title: const Text('내 Wi-Fi 그룹'),
+                subtitle: Text(state.isMember ? '지금: ${state.group['name'] ?? ''}' : '지금 Wi-Fi 의 그룹에 아직 가입하지 않았어요'),
+                trailing: Icon(Icons.chevron_right_rounded, color: AppColors.inkMute),
+                onTap: () => push(context, WifiGroupsScreen(state: state)),
+              ),
+              if (state.isMember)
+                ListTile(
+                  leading: Icon(Icons.logout_rounded, color: AppColors.danger),
+                  title: Text('이 그룹에서 나가기', style: TextStyle(color: AppColors.danger)),
+                  subtitle: const Text('포인트·등급·기프티콘은 그대로 남아요'),
+                  onTap: () => confirmLeaveGroup(context, state),
+                )
+              else
+                ListTile(
+                  leading: Icon(Icons.group_add_rounded, color: AppColors.accent),
+                  title: Text('이 Wi-Fi 그룹에 가입하기', style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600)),
+                  onTap: () => showJoinGroupSheet(context, state),
+                ),
             ],
           ),
           MenuGroup(

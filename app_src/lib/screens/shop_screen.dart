@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../app_state.dart';
 import '../services/api.dart';
 import '../theme.dart';
+import '../widgets/join_group.dart';
 import '../widgets/request_widgets.dart';
 import '../widgets/ui.dart';
 import 'mock_ad_screen.dart';
@@ -82,7 +83,21 @@ class _ShopScreenState extends State<ShopScreen> {
   @override
   void initState() {
     super.initState();
+    widget.state.addListener(_onState);
     load();
+  }
+
+  bool? _member;
+  void _onState() {
+    if (!mounted || _member == widget.state.isMember) return;
+    _member = widget.state.isMember;
+    load(); // 가입하면 배너를 치우고 교환 가능 횟수 등을 새로 불러온다
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_onState);
+    super.dispose();
   }
 
   @override
@@ -166,6 +181,7 @@ class _ShopScreenState extends State<ShopScreen> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.xs, Gap.lg, 0),
           sliver: SliverList.list(children: [
+            if (!widget.state.isMember) JoinGroupBanner(state: widget.state),
             // 잔액 (토스식: 숫자를 크게)
             RaisedCard(
               child: Column(
